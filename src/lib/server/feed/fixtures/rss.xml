@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <atom:link href="https://example.com/rss.xml" rel="self"/>
+    <title>Example RSS</title>
+    <link>https://example.com/</link>
+    <description>News &amp;amp; notes</description>
+    <item>
+      <itunes:title>Wrong title</itunes:title>
+      <title>Tom &amp;amp; Jerry</title>
+      <link>/posts/1</link>
+      <guid isPermaLink="false">post-1</guid>
+      <dc:creator>Alice</dc:creator>
+      <pubDate>Tue, 02 Jan 2024 09:00:00 +0900</pubDate>
+      <description>&lt;p&gt;Short&lt;/p&gt;</description>
+      <content:encoded><![CDATA[<p>Full <b>body</b></p>]]></content:encoded>
+      <enclosure url="https://example.com/1.mp3" type="audio/mpeg" length="1234"/>
+    </item>
+    <item>
+      <description>Only a description</description>
+      <pubDate>not a date</pubDate>
+    </item>
+    <item/>
+  </channel>
+</rss>
