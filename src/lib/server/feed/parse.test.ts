@@ -86,6 +86,15 @@ test('Atom: xml:base, xhtml content, fallbacks', () => {
 	assert.equal(second!.contentText, '1 < 2');
 });
 
+test('Atom: media:group description is the fallback content', () => {
+	const feed = parseFeed(
+		`<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+		<entry><id>v</id><media:group><media:description>About</media:description></media:group></entry></feed>`,
+		URL_,
+	);
+	assert.equal(feed.items[0]!.contentText, 'About');
+});
+
 test('JSON Feed: full item, sparse item, junk items', () => {
 	const feed = fixture('jsonfeed.json');
 	assert.equal(feed.format, 'jsonfeed');

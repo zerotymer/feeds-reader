@@ -1,7 +1,7 @@
 # feeds-reader
 Reader - RSS/Atom, JSON Feed, ActivityStreams 
 
-A self-hosted web app (PWA) in progress. Only the feed parser exists so far; there is no server or UI yet.
+A self-hosted web app (PWA) in progress. Feed parsing, fetching and discovery work as a library; there is no server or UI yet.
 
 ## Status
 
@@ -12,7 +12,10 @@ A self-hosted web app (PWA) in progress. Only the feed parser exists so far; the
 | JSON Feed 1.0, 1.1 | Implemented |
 | ActivityStreams 2.0 (actors, collections) | Implemented, read-only |
 
-Planned: fetching, storage (SQLite), web UI (SvelteKit), folders, read state, read later, OPML, PWA.
+Fetching follows redirects, detects the charset, finds feeds advertised by web pages, and refuses private network addresses.
+Signed ActivityPub requests are not supported; for servers that require them, the RSS feed is used if there is one.
+
+Planned: storage (SQLite), web UI (SvelteKit), folders, read state, read later, OPML, PWA.
 
 ## Development
 

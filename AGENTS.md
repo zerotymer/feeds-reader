@@ -1,6 +1,6 @@
 # feeds-reader
 
-This project aims to read RSS, Atom, JSON Feed, and ActivityStreams. Only the feed parser exists so far; there is no server or UI yet.
+This project aims to read RSS, Atom, JSON Feed, and ActivityStreams. Feed parsing, fetching and discovery exist as a library; there is no server or UI yet.
 
 ## Product goals
 
@@ -23,9 +23,18 @@ This project aims to read RSS, Atom, JSON Feed, and ActivityStreams. Only the fe
 
 `parseFeed(source, feedUrl)` in `src/lib/server/feed/parse.ts` detects the format from the content and maps every format to one `Feed`/`FeedItem` model. It does no I/O.
 
-- The future fetcher must follow `nextUrl`: an ActivityStreams actor points to its outbox, which points to its first page, so items may only appear on the third document.
 - `contentHtml` is raw, untrusted HTML. `title` and `summary` are plain text and must be rendered as text.
 - `FeedItem.id` is unique only within a feed.
+- Some real feeds have no dates at all; storage must fall back to the time an item was first seen.
+
+## Feed fetching
+
+`loadFeed(url)` in `load.ts` is the entry point: it fetches, parses, discovers feeds in web pages, and follows ActivityStreams actor -> outbox -> first page.
+
+- Make every request to a feed-supplied URL through `fetchDocument` in `fetch.ts`. It blocks private addresses at DNS lookup and on each redirect; the global `fetch` does not.
+- ActivityStreams is requested first. If the server refuses (e.g. mastodon.social wants signed requests), one retry asks for RSS/Atom/HTML instead.
+- Tests use a local server and pass `allowAddress`; never relax the default.
+- Boosts that hold only a URL, and authors given as an actor URL, are not looked up yet.
 
 ## Verification
 

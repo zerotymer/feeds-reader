@@ -93,7 +93,7 @@ function attachment(url: string | undefined, type?: string, size?: string): Atta
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
 // ponytail: common entities only; use a full table if others show up in titles.
-function decodeEntities(value: string): string {
+export function decodeEntities(value: string): string {
 	return value.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w{2,8}));/gi, (match, dec, hex, name) => {
 		if (name) return ENTITIES[name] ?? match;
 		const code = dec ? Number(dec) : parseInt(hex, 16);
@@ -113,6 +113,7 @@ function htmlToText(html: string | undefined): string | undefined {
 const ATOM = 'http://www.w3.org/2005/Atom';
 const CONTENT = 'http://purl.org/rss/1.0/modules/content/';
 const DC = 'http://purl.org/dc/elements/1.1/';
+const MEDIA = 'http://search.yahoo.com/mrss/';
 const XML = 'http://www.w3.org/XML/1998/namespace';
 
 function parseXml(text: string, feedUrl: string): Feed {
@@ -120,7 +121,7 @@ function parseXml(text: string, feedUrl: string): Feed {
 	try {
 		root = new DOMParser({
 			// Prefixes that feeds commonly use without declaring them.
-			xmlns: { content: CONTENT, dc: DC, atom: ATOM, media: 'http://search.yahoo.com/mrss/' },
+			xmlns: { content: CONTENT, dc: DC, atom: ATOM, media: MEDIA },
 			// Recoverable errors are tolerated; fatal ones still throw.
 			onError: () => {},
 		}).parseFromString(text, 'text/xml').documentElement;
@@ -238,12 +239,14 @@ function parseAtom(root: Element, feedUrl: string): Feed {
 			children(root, 'entry', ATOM).map((entry) => {
 				const content = atomText(children(entry, 'content', ATOM)[0]);
 				const updatedAt = isoDate(childText(entry, 'updated', ATOM));
+				// YouTube puts the video description here and has no content element.
+				const media = children(entry, 'group', MEDIA)[0];
 				return {
 					id: childText(entry, 'id', ATOM),
 					url: alternate(entry),
 					title: plain(entry, 'title'),
 					contentHtml: content.html,
-					contentText: content.text,
+					contentText: content.text ?? (content.html ? undefined : media && childText(media, 'description', MEDIA)),
 					summary: plain(entry, 'summary'),
 					author: author(entry) ?? author(root),
 					publishedAt: isoDate(childText(entry, 'published', ATOM)) ?? updatedAt,
