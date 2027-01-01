@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { sanitize } from './sanitize.ts';
+import { firstImage, sanitize } from './sanitize.ts';
 
 const BASE = 'https://example.com/blog/1';
 
@@ -49,4 +49,10 @@ test('images: resolved and private, tracking pixels removed', () => {
 test('embeds become links', () => {
 	const html = sanitize('<iframe src="https://www.youtube.com/embed/x"></iframe>', BASE);
 	assert.match(html, /^<a [^>]*href="https:\/\/www\.youtube\.com\/embed\/x"[^>]*>https:\/\/www\.youtube\.com\/embed\/x<\/a>$/);
+});
+
+test('firstImage skips tracking pixels and unsafe addresses', () => {
+	const html = '<img src="/p.gif" width=1><img src="javascript:x"><p><img alt="a" src="/a.png?x=1&amp;y=2"><img src="/b.png">';
+	assert.equal(firstImage(html, BASE), 'https://example.com/a.png?x=1&y=2');
+	assert.equal(firstImage('<p>none</p>', BASE), undefined);
 });

@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { refreshAll } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { authorName, shortDate } from '#lib/format.ts';
-	import { marks } from '#lib/marks.svelte.ts';
-	import { untrack } from 'svelte';
+	import { mark, marks } from '#lib/marks.svelte.ts';
+	import { tick, untrack } from 'svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -25,6 +25,61 @@
 				'모든 글'),
 	);
 	const selected = $derived(Number(page.params.id));
+
+	let cards = $state(localStorage.getItem('layout') === 'cards');
+	function toggleCards() {
+		cards = !cards;
+		localStorage.setItem('layout', cards ? 'cards' : 'list');
+	}
+
+	let help: HTMLDialogElement;
+	const SHORTCUTS = [
+		['j / k', '다음 / 이전 글'],
+		['m', '읽음 ↔ 안 읽음'],
+		['s', '나중에 읽기'],
+		['v', '원문을 새 탭에서 열기'],
+		['Esc', '목록으로 돌아가기'],
+		['Shift + A', '모두 읽음'],
+		['r', '새로고침'],
+		['c', '카드 ↔ 목록 보기'],
+		['?', '단축키 도움말'],
+	];
+
+	async function move(step: 1 | -1) {
+		const index = items.findIndex((item) => item.id === selected);
+		const next = items[index < 0 ? 0 : index + step];
+		if (next) {
+			await goto(`/item/${next.id}${page.url.search}`, { reset: false });
+			await tick();
+			document.querySelector('.list [aria-current]')?.scrollIntoView({ block: 'nearest' });
+		} else if (step === 1 && data.nextLimit) {
+			await goto(`${page.url.pathname}${query({ n: String(data.nextLimit) })}`, { reset: false });
+		}
+	}
+
+	function onkeydown(event: KeyboardEvent) {
+		const target = event.target as HTMLElement;
+		if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || help.open) return;
+		if (target.closest('input, textarea, select, audio, video')) return;
+		const item = items.find(({ id }) => id === selected);
+		const actions: Record<string, () => unknown> = {
+			KeyJ: () => move(1),
+			KeyK: () => move(-1),
+			KeyM: () => item && mark(item.id, { read: !item.read }),
+			KeyS: () => item && mark(item.id, { readLater: !item.readLater }),
+			KeyV: () => item?.url && window.open(item.url, '_blank', 'noopener,noreferrer'),
+			KeyR: () => refreshAll(),
+			KeyC: toggleCards,
+			Escape: () => page.params.id && goto(`/${page.url.search}`, { reset: false }),
+		};
+		// Physical keys, so that shortcuts also work while a Korean layout is active.
+		let action = event.shiftKey ? undefined : actions[event.code];
+		if (event.shiftKey && event.code === 'KeyA' && data.view !== 'later') action = markAllRead;
+		if (event.key === '?') action = () => help.showModal();
+		if (!action) return;
+		event.preventDefault();
+		action();
+	}
 
 	function query(change: Record<string, string | null>): string {
 		const params = new URLSearchParams(page.url.search);
@@ -49,18 +104,34 @@
 
 <svelte:head><title>{heading} · 피드 리더</title></svelte:head>
 
-<div class={["panes", { reading: page.params.id }]}>
+<svelte:window {onkeydown} />
+
+<dialog bind:this={help} aria-labelledby="shortcuts">
+	<h2 id="shortcuts">단축키</h2>
+	<dl>
+		{#each SHORTCUTS as [key, description] (key)}
+			<dt><kbd>{key}</kbd></dt>
+			<dd>{description}</dd>
+		{/each}
+	</dl>
+	<form method="dialog"><button>닫기</button></form>
+</dialog>
+
+<div class={['panes', { reading: page.params.id, cards }]}>
 	<section class="list" aria-label="글 목록">
 		<header>
 			<h1>{heading}</h1>
-			{#if data.view !== 'later'}
-				<div class="tools">
+			<div class="tools">
+				{#if data.view !== 'later'}
 					<a class="button" href="/{query({ view: data.view === 'all' ? null : 'all', n: null })}">
 						{data.view === 'all' ? '안 읽은 글만' : '읽은 글도 보기'}
 					</a>
 					<button onclick={markAllRead} disabled={!items.some((item) => !item.read)}>모두 읽음</button>
-				</div>
-			{/if}
+				{/if}
+				<button onclick={() => refreshAll()}>새로고침</button>
+				<button onclick={toggleCards}>{cards ? '목록으로 보기' : '카드로 보기'}</button>
+				<button onclick={() => help.showModal()} aria-label="단축키 도움말">?</button>
+			</div>
 			{#if failed}<p class="error" role="alert">저장하지 못했습니다. 다시 시도하세요.</p>{/if}
 		</header>
 
@@ -73,6 +144,9 @@
 						class={{ read: item.read, selected: item.id === selected }}
 						aria-current={item.id === selected ? 'true' : undefined}
 					>
+						{#if cards && item.image}
+							<img src={item.image} alt="" loading="lazy" referrerpolicy="no-referrer" />
+						{/if}
 						<span class="meta">
 							<span class="source">
 								{#if !item.read}<span class="dot" aria-label="안 읽음" role="img"></span>{/if}
@@ -226,6 +300,64 @@
 		display: block;
 		margin: 1rem;
 		text-align: center;
+	}
+
+	.cards {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.cards ul {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+		gap: 1rem;
+		padding: 1rem;
+	}
+
+	.cards li > a:not(.button) {
+		align-content: start;
+		height: 100%;
+		border: 1px solid var(--line);
+		border-radius: 8px;
+	}
+
+	.cards .empty {
+		grid-column: 1 / -1;
+	}
+
+	.cards img {
+		width: 100%;
+		aspect-ratio: 16 / 9;
+		margin-bottom: 0.4rem;
+		border-radius: 4px;
+		background: var(--bg-side);
+		object-fit: cover;
+	}
+
+	.cards:not(.reading) .article,
+	.cards.reading .list {
+		display: none;
+	}
+
+	dialog {
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		background: var(--bg);
+		color: var(--text);
+	}
+
+	dialog h2 {
+		margin: 0;
+		font-size: 1.1rem;
+	}
+
+	dl {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		gap: 0.4rem 1rem;
+	}
+
+	dd {
+		margin: 0;
 	}
 
 	@media (max-width: 64rem) {

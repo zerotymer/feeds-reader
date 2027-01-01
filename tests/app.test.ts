@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -161,6 +162,45 @@ test('read later has its own view; read articles leave the unread view on the ne
 	await list().getByRole('link', { name: '첫 글' }).waitFor();
 });
 
+test('keyboard: move, toggle, go back; typing in fields is left alone', async () => {
+	// Opens in a clean state: the blog with read articles shown.
+	const current = list().locator('[aria-current]');
+	await page.keyboard.press('j');
+	await current.getByText('첫 글').waitFor();
+	await page.keyboard.press('j');
+	await current.getByText('둘째 글').waitFor();
+	await eventually(async () => assert.equal(await nav().getByRole('link', { name: '블로그' }).locator('.count').count(), 0));
+	await page.keyboard.press('m');
+	await eventually(async () => assert.equal(await count('블로그'), '1'));
+	await page.keyboard.press('s');
+	await page.getByRole('article').getByRole('button', { name: '★ 나중에 읽기' }).waitFor();
+	await page.keyboard.press('k');
+	await current.getByText('첫 글').waitFor();
+	const popup = page.context().waitForEvent('page');
+	await page.keyboard.press('v');
+	await (await popup).close();
+	await page.keyboard.press('Escape');
+	await page.getByText('목록에서 글을 선택하세요').waitFor();
+	await page.keyboard.press('?');
+	await page.getByRole('dialog').getByText('다음 / 이전 글').waitFor();
+	await page.keyboard.press('j'); // ignored while the dialog is open
+	await page.keyboard.press('Escape');
+	await page.getByRole('dialog').waitFor({ state: 'hidden' });
+	assert.equal(await page.getByRole('article').count(), 0);
+});
+
+test('card view shows images, opens articles alone and is remembered', async () => {
+	await list().getByRole('button', { name: '카드로 보기' }).click();
+	assert.equal(await list().locator('img').first().getAttribute('src'), 'https://blog.example/x.png');
+	await page.reload();
+	await list().getByRole('link', { name: '첫 글' }).click();
+	await page.getByRole('article').waitFor();
+	assert.equal(await list().isVisible(), false);
+	await page.getByRole('link', { name: '← 목록' }).click();
+	await list().getByRole('button', { name: '목록으로 보기' }).click();
+	assert.equal(await list().locator('img').count(), 0);
+});
+
 test('untitled posts, author handles, load more, mark all read', async () => {
 	await nav().getByRole('link', { name: '앨리스' }).click();
 	await list().getByRole('heading', { name: '앨리스' }).waitFor();
@@ -196,6 +236,35 @@ test('managing folders and feeds', async () => {
 	page.once('dialog', (dialog) => dialog.accept());
 	await page.getByRole('button', { name: '앨리스 노트 구독 해지' }).click();
 	await nav().getByRole('link', { name: '앨리스 노트' }).waitFor({ state: 'detached' });
+});
+
+test('OPML: export, import, broken file', async () => {
+	const download = page.waitForEvent('download');
+	await page.getByRole('link', { name: 'OPML 내보내기' }).click();
+	const exported = await readFile(await (await download).path(), 'utf8');
+	assert.match(exported, /<outline text="기술"[^]*xmlUrl="https:\/\/blog\.example\/rss"/);
+
+	const upload = async (content: string) => {
+		const file = { name: 'feeds.opml', mimeType: 'text/xml', buffer: Buffer.from(content) };
+		await page.getByLabel('OPML 파일').setInputFiles(file);
+		await page.getByRole('button', { name: 'OPML 가져오기' }).click();
+	};
+	// A loopback address, so that the poller never leaves this machine.
+	await upload(exported.replace('</body>', '<outline text="새 피드" xmlUrl="http://127.0.0.1:9/rss"/></body>'));
+	await page.getByRole('status').getByText('피드 2개 중 1개를 새로 추가').waitFor();
+	await nav().getByRole('link', { name: '새 피드' }).waitFor();
+	await upload('<html></html>');
+	await page.getByRole('alert').getByText('OPML 파일이 아니거나').waitFor();
+});
+
+test('installable: manifest and icons load without a session', async () => {
+	const response = await fetch(`${origin}/manifest.webmanifest`);
+	const manifest = (await response.json()) as { start_url: string; icons: { src: string }[] };
+	assert.equal(manifest.start_url, '/');
+	for (const { src } of manifest.icons) {
+		const icon = await fetch(`${origin}/${src}`);
+		assert.equal(icon.headers.get('content-type'), 'image/png');
+	}
 });
 
 test('subscribing to a private address is refused with a message', async () => {

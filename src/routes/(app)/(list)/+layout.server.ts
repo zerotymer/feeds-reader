@@ -1,5 +1,6 @@
 import { getDb, toId } from '#lib/server/app.ts';
 import { htmlToText } from '#lib/server/feed/parse.ts';
+import { firstImage } from '#lib/server/sanitize.ts';
 import { latestItemId, listItems } from '#lib/server/store.ts';
 import type { LayoutServerLoad } from './$types';
 
@@ -27,8 +28,11 @@ export const load: LayoutServerLoad = ({ url }) => {
 		nextLimit: rows.length > limit && limit < 1000 ? limit + PAGE : undefined,
 		items: rows.slice(0, limit).map((row) => {
 			const text = row.summary ?? row.contentText ?? htmlToText(row.contentHtml?.slice(0, 2000)) ?? '';
-			const { id, title, author, date, read, readLater } = row;
-			return { id, feedId: row.feedId, title, author, date, read, readLater, excerpt: text.slice(0, 200) };
+			const image =
+				row.attachments.find((a) => a.type?.startsWith('image/'))?.url ??
+				firstImage(row.contentHtml ?? '', row.url);
+			const { id, url, title, author, date, read, readLater } = row;
+			return { id, feedId: row.feedId, url, title, author, date, read, readLater, image, excerpt: text.slice(0, 200) };
 		}),
 	};
 };

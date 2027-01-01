@@ -20,7 +20,9 @@ Items are kept until their feed is deleted.
 
 Feed HTML is sanitized before display, and a Content Security Policy blocks scripts in it. Images load directly from their own servers.
 
-Planned: keyboard shortcuts, card view, OPML, PWA, Docker image, search.
+Also included: keyboard shortcuts (press `?`), a card view, OPML import and export, and installation as an app (PWA).
+
+Planned: search, boards, offline reading, push notifications.
 
 ## Development
 
@@ -38,6 +40,15 @@ node --test --test-name-pattern="Atom" src/lib/server/feed/parse.test.ts   # sel
 
 ## Running
 
+With Docker:
+
+```sh
+cp .env.example .env     # then set APP_PASSWORD and ORIGIN
+docker compose up -d --build
+```
+
+Without Docker:
+
 ```sh
 pnpm build
 pnpm start      # reads .env; listens on port 3000
@@ -45,4 +56,5 @@ pnpm start      # reads .env; listens on port 3000
 
 - Set `ORIGIN` to the exact address you open in the browser (e.g. `http://192.168.0.10:3000` or `https://feeds.example.com`). Otherwise logging in fails with "Cross-site POST form submissions are forbidden".
 - Use HTTPS through a reverse proxy when the app is reachable from outside your network. Behind a proxy, set `ADDRESS_HEADER` (e.g. `X-Forwarded-For`) so that login throttling sees the real client address.
-- All data is in the SQLite file at `DATABASE_PATH`. Changing `APP_PASSWORD` logs out every device.
+- Installing as an app needs HTTPS, except on `localhost`.
+- All data is in the SQLite file at `DATABASE_PATH`, or in the `data` volume with Docker. Stop the app before copying the file. Changing `APP_PASSWORD` logs out every device.

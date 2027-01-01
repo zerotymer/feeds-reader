@@ -1,4 +1,15 @@
 import sanitizeHtml from 'sanitize-html';
+import { decodeEntities } from './feed/parse.ts';
+
+/** Address of the first real image in the HTML, for previews. */
+export function firstImage(html: string, base?: string | null): string | undefined {
+	for (const [tag] of html.matchAll(/<img\b[^<>]*>/gi)) {
+		// Sanitizing the tag resolves its address and drops tracking pixels.
+		const src = / src="([^"]+)"/.exec(sanitize(tag, base))?.[1];
+		if (src) return decodeEntities(src);
+	}
+	return undefined;
+}
 
 const MEDIA = ['img', 'video', 'audio', 'source'];
 

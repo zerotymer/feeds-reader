@@ -1,0 +1,14 @@
+services:
+  feeds-reader:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      APP_PASSWORD: ${APP_PASSWORD:?set it in .env}
+      ORIGIN: ${ORIGIN:-http://localhost:3000}
+    volumes:
+      - data:/data
+
+volumes:
+  data:

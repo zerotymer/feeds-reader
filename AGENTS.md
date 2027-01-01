@@ -52,6 +52,9 @@ In `src/lib/server/`: `db.ts` opens the database and holds the schema, `store.ts
 - Never change state in a `load` function: links are preloaded on hover.
 - `hooks.server.ts` requires a session for every route except `/login`.
 - Only render feed HTML that went through `sanitize()`; `{@html}` is used in exactly one place.
+- Keyboard shortcuts are in `(app)/(list)/+layout.svelte` and match physical keys (`event.code`), so they work with a Korean layout active.
+- There is no service worker: installation does not need one, and offline reading is not implemented.
+- The PNG icons in `static/` are rendered from `icon.svg`; regenerate them when it changes.
 - The UI is in Korean; code and comments are in English.
 
 ## Verification

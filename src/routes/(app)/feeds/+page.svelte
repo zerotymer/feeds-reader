@@ -80,6 +80,22 @@
 	</section>
 
 	<section>
+		<h2>가져오기 · 내보내기</h2>
+		<form class="row" method="POST" action="?/importOpml" enctype="multipart/form-data" {@attach enhance()}>
+			<input class="grow" type="file" name="file" accept=".opml,.xml,text/xml,text/x-opml" aria-label="OPML 파일" required />
+			<button>OPML 가져오기</button>
+			<a class="button" href="/feeds/opml" download data-sveltekit-reload data-sveltekit-preload-data="false">OPML 내보내기</a>
+		</form>
+		{#if form?.importError}<p class="error" role="alert">{form.importError}</p>{/if}
+		{#if form?.found !== undefined}
+			<p role="status">
+				피드 {form.found}개 중 {form.imported}개를 새로 추가했습니다.
+				{#if form.imported}글은 1~2분 안에 들어옵니다.{/if}
+			</p>
+		{/if}
+	</section>
+
+	<section>
 		<h2>피드 {data.feeds.length}개</h2>
 		{#each data.feeds as feed (feed.id)}
 			<div class="feed">

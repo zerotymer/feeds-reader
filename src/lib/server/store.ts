@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { transaction } from './db.ts';
 import type { Attachment, Feed } from './feed/parse.ts';
+import type { OpmlEntry } from './opml.ts';
 
 export interface FeedRow {
 	id: number;
@@ -84,6 +85,26 @@ export function moveFeed(db: DatabaseSync, id: number, folderId: number | null):
 /** Deletes the feed and all its items, including those saved for later. */
 export function deleteFeed(db: DatabaseSync, id: number): void {
 	db.prepare('DELETE FROM feed WHERE id = ?').run(id);
+}
+
+/**
+ * Adds feeds without fetching them; they are due at once, so the next poll does that.
+ * Feeds that already exist are left alone. Returns the number of new feeds.
+ */
+export function importFeeds(db: DatabaseSync, entries: OpmlEntry[], now = new Date()): number {
+	const addFolder = db.prepare('INSERT INTO folder (name) VALUES (?) ON CONFLICT DO NOTHING');
+	const addFeed = db.prepare(
+		`INSERT INTO feed (url, title, folder_id, next_fetch_at) VALUES (?, ?, (SELECT id FROM folder WHERE name = ?), ?)
+		ON CONFLICT DO NOTHING`,
+	);
+	return transaction(db, () => {
+		let added = 0;
+		for (const { url, title, folder } of entries) {
+			if (folder) addFolder.run(folder);
+			added += Number(addFeed.run(url, title ?? null, folder ?? null, now.toISOString()).changes);
+		}
+		return added;
+	});
 }
 
 // --- Items ---

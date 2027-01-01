@@ -1,6 +1,7 @@
 import { getDb, toId } from '#lib/server/app.ts';
 import { FeedFetchError } from '#lib/server/feed/fetch.ts';
 import { FeedParseError } from '#lib/server/feed/parse.ts';
+import { parseOpml } from '#lib/server/opml.ts';
 import { subscribe } from '#lib/server/poll.ts';
 import * as store from '#lib/server/store.ts';
 import { fail, redirect } from '@sveltejs/kit';
@@ -39,6 +40,17 @@ export const actions: Actions = {
 			return fail(400, { url: input, error: message });
 		}
 		redirect(303, `/?feed=${id}`);
+	},
+	importOpml: async ({ request }) => {
+		const file = (await request.formData()).get('file');
+		if (!(file instanceof File) || !file.size) return fail(400, { importError: 'OPML 파일을 선택하세요.' });
+		try {
+			const entries = parseOpml(await file.text());
+			return { imported: store.importFeeds(getDb(), entries), found: entries.length };
+		} catch (error) {
+			if (!(error instanceof FeedParseError)) throw error;
+			return fail(400, { importError: 'OPML 파일이 아니거나 내용이 손상됐습니다.' });
+		}
 	},
 	updateFeed: async ({ request }) => {
 		const form = await request.formData();

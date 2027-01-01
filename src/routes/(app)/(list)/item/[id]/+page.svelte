@@ -139,4 +139,8 @@
 			display: inline-block;
 		}
 	}
+
+	:global(.cards) .back {
+		display: inline-block;
+	}
 </style>
