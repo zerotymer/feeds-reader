@@ -1,0 +1,22 @@
+{
+  "version": "https://jsonfeed.org/version/1.1",
+  "title": "Example JSON",
+  "home_page_url": "https://example.com/",
+  "next_url": "https://example.com/feed.json?page=2",
+  "authors": [{ "name": "Alice" }],
+  "items": [
+    {
+      "id": 1,
+      "url": "https://example.com/1",
+      "title": "First",
+      "content_html": "<p>Body</p>",
+      "summary": "Short",
+      "date_published": "2024-01-02T09:00:00+09:00",
+      "authors": [{ "name": "Bob" }, { "name": "Carol" }],
+      "attachments": [{ "url": "https://example.com/1.mp3", "mime_type": "audio/mpeg", "size_in_bytes": 1234 }]
+    },
+    { "id": "2", "content_text": "Text only" },
+    null,
+    "junk"
+  ]
+}

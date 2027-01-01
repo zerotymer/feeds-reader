@@ -1,0 +1,13 @@
+{
+	"extends": "$app/tsconfig",
+	"compilerOptions": {
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"erasableSyntaxOnly": true,
+		"allowImportingTsExtensions": true,
+		"skipLibCheck": true,
+		"types": ["node", "$app/types"]
+	},
+	"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
+	"include": ["src", "tests", "vite.config.ts"]
+}

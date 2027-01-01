@@ -1,0 +1,44 @@
+{
+  "@context": ["https://www.w3.org/ns/activitystreams", { "sensitive": "as:sensitive" }],
+  "id": "https://social.example/users/alice/outbox?page=true",
+  "type": "OrderedCollectionPage",
+  "next": "https://social.example/users/alice/outbox?max_id=1",
+  "orderedItems": [
+    {
+      "id": "https://social.example/notes/1/activity",
+      "type": "Create",
+      "actor": "https://social.example/users/alice",
+      "published": "2024-01-02T00:00:00Z",
+      "object": {
+        "id": "https://social.example/notes/1",
+        "type": "Note",
+        "url": "https://social.example/@alice/1",
+        "summary": "Spoiler",
+        "content": "<p>Hello</p>",
+        "attributedTo": "https://social.example/users/alice",
+        "published": "2024-01-02T00:00:00Z",
+        "attachment": [{ "type": "Document", "mediaType": "image/png", "url": "https://social.example/1.png" }]
+      }
+    },
+    {
+      "id": "https://social.example/boosts/2",
+      "type": "Announce",
+      "actor": "https://social.example/users/alice",
+      "published": "2024-01-03T00:00:00Z",
+      "object": "https://other.example/notes/9"
+    },
+    { "id": "https://social.example/likes/3", "type": "Like", "object": "https://other.example/notes/8" },
+    {
+      "id": "https://social.example/articles/4",
+      "type": "Article",
+      "nameMap": { "en": "An article" },
+      "content": "plain",
+      "mediaType": "text/plain",
+      "attributedTo": [{ "type": "Person", "name": "Bob" }],
+      "url": [
+        { "type": "Link", "mediaType": "application/json", "href": "https://social.example/4.json" },
+        { "type": "Link", "mediaType": "text/html", "href": "https://social.example/4" }
+      ]
+    }
+  ]
+}
