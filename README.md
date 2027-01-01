@@ -1,7 +1,7 @@
 # feeds-reader
 Reader - RSS/Atom, JSON Feed, ActivityStreams 
 
-A self-hosted web app (PWA) in progress. Feed parsing, fetching and discovery work as a library; there is no server or UI yet.
+A self-hosted web app (PWA) in progress. Feed parsing, fetching, storage and polling work as a library; there is no server or UI yet.
 
 ## Status
 
@@ -15,11 +15,14 @@ A self-hosted web app (PWA) in progress. Feed parsing, fetching and discovery wo
 Fetching follows redirects, detects the charset, finds feeds advertised by web pages, and refuses private network addresses.
 Signed ActivityPub requests are not supported; for servers that require them, the RSS feed is used if there is one.
 
-Planned: storage (SQLite), web UI (SvelteKit), folders, read state, read later, OPML, PWA.
+Subscriptions, folders, read state and read later are stored in SQLite. Feeds are polled every 30 minutes, less often while they fail.
+Items are kept until their feed is deleted.
+
+Planned: web UI (SvelteKit) with login, OPML, PWA, Docker image.
 
 ## Development
 
-Requires Node.js 22.18 or later and pnpm.
+Requires Node.js 22.18 or later and pnpm. SQLite is the one built into Node.js, which prints an `ExperimentalWarning` on version 22.
 
 ```sh
 pnpm install

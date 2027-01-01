@@ -1,6 +1,6 @@
 # feeds-reader
 
-This project aims to read RSS, Atom, JSON Feed, and ActivityStreams. Feed parsing, fetching and discovery exist as a library; there is no server or UI yet.
+This project aims to read RSS, Atom, JSON Feed, and ActivityStreams. Feed parsing, fetching, storage and polling exist as a library; there is no server or UI yet.
 
 ## Product goals
 
@@ -8,7 +8,7 @@ This project aims to read RSS, Atom, JSON Feed, and ActivityStreams. Feed parsin
 - ActivityStreams support is the main differentiator from existing readers; do not treat it as an optional extra.
 - Baseline reader features follow established apps (reference: Feedly) rather than being designed from scratch. Copy functionality only, not branding, assets, or code.
 - Platform: self-hosted web app, installable as a PWA. The server fetches and parses feeds; the browser never fetches them directly (CORS).
-- Stack: TypeScript, SvelteKit, SQLite, one Docker container, single user with password login. SvelteKit and SQLite are not set up yet.
+- Stack: TypeScript, SvelteKit, SQLite, one Docker container, single user with password login. SQLite is Node's built-in `node:sqlite`. SvelteKit is not set up yet.
 
 ## Development
 
@@ -25,7 +25,6 @@ This project aims to read RSS, Atom, JSON Feed, and ActivityStreams. Feed parsin
 
 - `contentHtml` is raw, untrusted HTML. `title` and `summary` are plain text and must be rendered as text.
 - `FeedItem.id` is unique only within a feed.
-- Some real feeds have no dates at all; storage must fall back to the time an item was first seen.
 
 ## Feed fetching
 
@@ -34,7 +33,16 @@ This project aims to read RSS, Atom, JSON Feed, and ActivityStreams. Feed parsin
 - Make every request to a feed-supplied URL through `fetchDocument` in `fetch.ts`. It blocks private addresses at DNS lookup and on each redirect; the global `fetch` does not.
 - ActivityStreams is requested first. If the server refuses (e.g. mastodon.social wants signed requests), one retry asks for RSS/Atom/HTML instead.
 - Tests use a local server and pass `allowAddress`; never relax the default.
-- Boosts that hold only a URL, and authors given as an actor URL, are not looked up yet.
+
+## Storage and polling
+
+In `src/lib/server/`: `db.ts` opens the database and holds the schema, `store.ts` holds the queries, `poll.ts` subscribes and polls.
+
+- Schema changes: append to `MIGRATIONS` in `db.ts`; never edit an entry that has been released.
+- `item.date` is set once: the published date, or the first-seen time when that is missing or in the future. Re-saving an item never changes its date, read or read-later state.
+- ActivityStreams boosts arrive as bare URLs and are stored with `pending = 1` until `poll.ts` fetches the post. Author names live in `actor` and are joined in `listItems`.
+- `transaction()` callbacks must be synchronous because the connection is shared.
+- Tests use `:memory:` databases and pass `now` explicitly.
 
 ## Verification
 

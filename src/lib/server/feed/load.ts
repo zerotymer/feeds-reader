@@ -1,4 +1,4 @@
-import { FeedFetchError, fetchDocument, type FetchOptions } from './fetch.ts';
+import { FeedFetchError, fetchDocument, type FetchedDocument, type FetchOptions, type Validators } from './fetch.ts';
 import { decodeEntities, type Feed, FeedParseError, parseFeed } from './parse.ts';
 
 // Enough for actor -> outbox -> first page.
@@ -9,11 +9,13 @@ export interface LoadedFeed {
 	/** URL to subscribe to; differs from the input when discovered from a web page. */
 	feedUrl: string;
 	feed: Feed;
+	/** Pass these to the next loadFeed() call for the same feedUrl. */
+	validators: Validators;
 }
 
 /** Loads a feed from its own URL or from a web page that advertises one. */
-export async function loadFeed(url: string, options: FetchOptions = {}): Promise<LoadedFeed> {
-	const doc = await fetchDocument(url, options);
+export async function loadFeed(url: string, { validators, ...options }: FetchOptions = {}): Promise<LoadedFeed> {
+	const doc = await fetchDocument(url, { ...options, validators });
 	let failure: unknown;
 	let feed: Feed | undefined;
 	try {
@@ -22,18 +24,24 @@ export async function loadFeed(url: string, options: FetchOptions = {}): Promise
 		if (!(error instanceof FeedParseError)) throw error;
 		failure = error;
 	}
-	if (feed) return { feedUrl: url, feed: await followPages(feed, options) };
+	if (feed) return finish(url, doc, feed, options);
 
 	for (const feedUrl of discoverFeeds(doc.text, doc.url).slice(0, MAX_CANDIDATES)) {
 		try {
 			const found = await fetchDocument(feedUrl, options);
-			return { feedUrl, feed: await followPages(parseFeed(found.text, found.url), options) };
+			return await finish(feedUrl, found, parseFeed(found.text, found.url), options);
 		} catch (error) {
 			if (!(error instanceof FeedParseError || error instanceof FeedFetchError)) throw error;
 			failure = error;
 		}
 	}
 	throw failure;
+}
+
+async function finish(feedUrl: string, doc: FetchedDocument, first: Feed, options: FetchOptions): Promise<LoadedFeed> {
+	const feed = await followPages(first, options);
+	// An unchanged actor or outbox says nothing about the page that holds the posts.
+	return { feedUrl, feed, validators: feed === first ? doc.validators : {} };
 }
 
 /** ActivityStreams actors and outboxes often hold no posts and only link to them. */

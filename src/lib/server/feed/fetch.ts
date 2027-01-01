@@ -40,12 +40,20 @@ export class FeedFetchError extends Error {
 export interface FetchOptions {
 	/** Decides which IP addresses may be contacted. Defaults to public ones only. */
 	allowAddress?: (ip: string) => boolean;
+	/** Validators from the previous fetch. An unchanged document fails with status 304. */
+	validators?: Validators;
+}
+
+export interface Validators {
+	etag?: string | undefined;
+	lastModified?: string | undefined;
 }
 
 export interface FetchedDocument {
 	/** Final URL after redirects; the base for relative URLs. */
 	url: string;
 	text: string;
+	validators: Validators;
 }
 
 const blocked = new BlockList();
@@ -87,8 +95,8 @@ async function fetchAs(accept: string, url: string, options: FetchOptions): Prom
 	let current = url;
 	try {
 		for (let i = 0; i <= MAX_REDIRECTS; i++) {
-			const result = await request(current, accept, options.allowAddress ?? isPublicAddress, signal);
-			if ('text' in result) return { url: current, text: result.text };
+			const result = await request(current, accept, options, signal);
+			if ('text' in result) return { url: current, ...result };
 			current = result.location;
 		}
 	} catch (cause) {
@@ -103,9 +111,9 @@ async function fetchAs(accept: string, url: string, options: FetchOptions): Prom
 async function request(
 	target: string,
 	accept: string,
-	allow: (ip: string) => boolean,
+	{ allowAddress: allow = isPublicAddress, validators }: FetchOptions,
 	signal: AbortSignal,
-): Promise<{ text: string } | { location: string }> {
+): Promise<Omit<FetchedDocument, 'url'> | { location: string }> {
 	const url = URL.parse(target);
 	if (url?.protocol !== 'http:' && url?.protocol !== 'https:') throw new FeedFetchError('Only http(s) URLs are supported');
 
@@ -138,6 +146,8 @@ async function request(
 						accept,
 						'accept-encoding': 'gzip, br',
 						'user-agent': 'Mozilla/5.0 (compatible; FeedReader)',
+						...(validators?.etag && { 'if-none-match': validators.etag }),
+						...(validators?.lastModified && { 'if-modified-since': validators.lastModified }),
 					},
 				},
 				resolve,
@@ -180,7 +190,10 @@ async function request(
 		// pipeline() may report the resulting abort instead of the original error.
 		throw tooLarge ? new FeedFetchError('Document is too large') : error;
 	}
-	return { text: decode(Buffer.concat(chunks), res.headers['content-type']) };
+	return {
+		text: decode(Buffer.concat(chunks), res.headers['content-type']),
+		validators: { etag: res.headers.etag, lastModified: res.headers['last-modified'] },
+	};
 }
 
 /** Picks the charset from the BOM, then the header, then the document itself. */
