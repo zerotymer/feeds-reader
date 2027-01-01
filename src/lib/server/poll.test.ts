@@ -128,6 +128,22 @@ test('ActivityStreams: boosts and author names are looked up once', async () => 
 	assert.deepEqual([hits['/note'], hits['/gone'], hits['/bob'], hits['/outbox']], [1, 1, 1, 2]);
 });
 
+test('ActivityStreams: subscribing does not wait for slow servers of boosted posts', async () => {
+	const db = openDatabase(':memory:');
+	let release = () => {};
+	routes['/outbox'] = json({ type: 'OrderedCollection', orderedItems: [{ type: 'Announce', id: 'b', object: `${origin}/slow` }] });
+	routes['/slow'] = (req, res) => {
+		release = () => json({ type: 'Note', content: 'late' })(req, res);
+	};
+	const started = Date.now();
+	await subscribe(db, `${origin}/outbox`, null, local, START);
+	assert.ok(Date.now() - started < 6000);
+	assert.equal(store.listItems(db).length, 1);
+	release();
+	for (let i = 0; i < 50 && !store.listItems(db)[0]!.contentHtml; i++) await new Promise((r) => setTimeout(r, 20));
+	assert.equal(store.listItems(db)[0]!.contentHtml, 'late');
+});
+
 test('ActivityStreams: a temporary failure is retried, a refusal is not', async () => {
 	const db = openDatabase(':memory:');
 	routes['/outbox'] = json({

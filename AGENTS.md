@@ -1,6 +1,6 @@
 # feeds-reader
 
-This project aims to read RSS, Atom, JSON Feed, and ActivityStreams. Feed parsing, fetching, storage and polling exist as a library; there is no server or UI yet.
+This project aims to read RSS, Atom, JSON Feed, and ActivityStreams. The web app works for daily reading; see README.md for what is still planned.
 
 ## Product goals
 
@@ -8,13 +8,14 @@ This project aims to read RSS, Atom, JSON Feed, and ActivityStreams. Feed parsin
 - ActivityStreams support is the main differentiator from existing readers; do not treat it as an optional extra.
 - Baseline reader features follow established apps (reference: Feedly) rather than being designed from scratch. Copy functionality only, not branding, assets, or code.
 - Platform: self-hosted web app, installable as a PWA. The server fetches and parses feeds; the browser never fetches them directly (CORS).
-- Stack: TypeScript, SvelteKit, SQLite, one Docker container, single user with password login. SQLite is Node's built-in `node:sqlite`. SvelteKit is not set up yet.
+- Stack: TypeScript, SvelteKit, SQLite, one Docker container, single user with password login. SQLite is Node's built-in `node:sqlite`.
 
 ## Development
 
-- `pnpm test` runs all tests (Node's built-in runner, no build step); `pnpm check` type-checks.
+- `pnpm test` runs the unit tests (Node's built-in runner, no build step); `pnpm test:e2e` builds the app and drives it in Chromium; `pnpm check` type-checks.
 - Selected tests: `node --test --test-name-pattern="Atom" src/lib/server/feed/parse.test.ts`
-- Node runs the `.ts` files directly, so import with the `.ts` extension and use only erasable TypeScript syntax (no enums or parameter properties).
+- This is SvelteKit 3, which differs from 2: config lives in `vite.config.ts`, `#lib` replaces `$lib`, `{@attach enhance()}` replaces `use:enhance`, `refreshAll` replaces `invalidateAll`, and env variables are declared in `src/env.ts`. Check the docs rather than memory.
+- Modules covered by unit tests must not import `$app/*` or `#lib`. Node runs the `.ts` files directly, so import with the `.ts` extension and use only erasable TypeScript syntax (no enums or parameter properties).
 - Distinguish implemented feed formats from planned support in the README.
 - For parser changes, use small local fixtures for each affected format. Cover valid entries, missing optional fields, and malformed input without relying on live feeds.
 - Treat feed content as untrusted. If rendering HTML, sanitize it before display.
@@ -44,6 +45,15 @@ In `src/lib/server/`: `db.ts` opens the database and holds the schema, `store.ts
 - `transaction()` callbacks must be synchronous because the connection is shared.
 - Tests use `:memory:` databases and pass `now` explicitly.
 
+## Web app
+
+- Nested layouts split the panes: `(app)` loads the sidebar, `(app)/(list)` the article list, `item/[id]` the article. The list depends only on the query string, so opening an article does not reload it.
+- Read and read-later changes go through `mark()` in `src/lib/marks.svelte.ts`, which overlays them on the loaded list. That keeps an article in the unread list while it is being read.
+- Never change state in a `load` function: links are preloaded on hover.
+- `hooks.server.ts` requires a session for every route except `/login`.
+- Only render feed HTML that went through `sanitize()`; `{@html}` is used in exactly one place.
+- The UI is in Korean; code and comments are in English.
+
 ## Verification
 
-Run `git diff --check` for tracked changes and review `git status --short` for new files. Run `pnpm test` and `pnpm check` and report any checks you could not run.
+Run `git diff --check` for tracked changes and review `git status --short` for new files. Run `pnpm test`, `pnpm test:e2e` and `pnpm check` and report any checks you could not run.

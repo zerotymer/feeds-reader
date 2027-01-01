@@ -102,6 +102,18 @@ function scopeFilter({ feedId, folderId }: Scope): { where: string[]; params: nu
 	return { where, params };
 }
 
+const SELECT_ITEM = `
+	SELECT item.id, feed_id AS feedId, item.url, title, content_html AS contentHtml, content_text AS contentText,
+		summary, coalesce(actor.name, author) AS author, attachments, date, read, read_later AS readLater
+	FROM item LEFT JOIN actor ON actor.url = author`;
+
+const toItem = (row: Record<string, unknown>): ItemRow => ({
+	...(row as unknown as ItemRow),
+	attachments: JSON.parse(row.attachments as string),
+	read: row.read === 1,
+	readLater: row.readLater === 1,
+});
+
 /** Newest first. */
 export function listItems(db: DatabaseSync, query: ItemQuery = {}): ItemRow[] {
 	const { where, params } = scopeFilter(query);
@@ -112,21 +124,23 @@ export function listItems(db: DatabaseSync, query: ItemQuery = {}): ItemRow[] {
 		where.push('(date, item.id) < (?, ?)');
 		values.push(query.after.date, query.after.id);
 	}
-	const rows = db
+	return db
 		.prepare(
-			`SELECT item.id, feed_id AS feedId, item.url, title, content_html AS contentHtml, content_text AS contentText,
-				summary, coalesce(actor.name, author) AS author, attachments, date, read, read_later AS readLater
-			FROM item LEFT JOIN actor ON actor.url = author
-			${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+			`${SELECT_ITEM} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
 			ORDER BY date DESC, item.id DESC LIMIT ?`,
 		)
-		.all(...values, query.limit ?? 50);
-	return rows.map((row) => ({
-		...(row as unknown as ItemRow),
-		attachments: JSON.parse(row.attachments as string),
-		read: row.read === 1,
-		readLater: row.readLater === 1,
-	}));
+		.all(...values, query.limit ?? 50)
+		.map(toItem);
+}
+
+export function getItem(db: DatabaseSync, id: number): ItemRow | undefined {
+	const row = db.prepare(`${SELECT_ITEM} WHERE item.id = ?`).get(id);
+	return row && toItem(row);
+}
+
+/** Highest item id so far, for markAllRead(). */
+export function latestItemId(db: DatabaseSync): number {
+	return (db.prepare('SELECT coalesce(max(id), 0) AS id FROM item').get() as { id: number }).id;
 }
 
 export function setRead(db: DatabaseSync, itemId: number, read: boolean): void {

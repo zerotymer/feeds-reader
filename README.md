@@ -1,7 +1,7 @@
 # feeds-reader
 Reader - RSS/Atom, JSON Feed, ActivityStreams 
 
-A self-hosted web app (PWA) in progress. Feed parsing, fetching, storage and polling work as a library; there is no server or UI yet.
+A self-hosted web app for one user. Subscribe to sites, feeds and Mastodon-style profiles, sort them into folders, and read them in one place.
 
 ## Status
 
@@ -18,15 +18,31 @@ Signed ActivityPub requests are not supported; for servers that require them, th
 Subscriptions, folders, read state and read later are stored in SQLite. Feeds are polled every 30 minutes, less often while they fail.
 Items are kept until their feed is deleted.
 
-Planned: web UI (SvelteKit) with login, OPML, PWA, Docker image.
+Feed HTML is sanitized before display, and a Content Security Policy blocks scripts in it. Images load directly from their own servers.
+
+Planned: keyboard shortcuts, card view, OPML, PWA, Docker image, search.
 
 ## Development
 
 Requires Node.js 22.18 or later and pnpm. SQLite is the one built into Node.js, which prints an `ExperimentalWarning` on version 22.
 
 ```sh
+cp .env.example .env   # then set APP_PASSWORD
 pnpm install
-pnpm test    # all tests
-pnpm check   # type check
+pnpm dev        # development server
+pnpm test       # unit tests
+pnpm test:e2e   # builds the app and tests it in Chromium (once: pnpm exec playwright install chromium)
+pnpm check      # type check
 node --test --test-name-pattern="Atom" src/lib/server/feed/parse.test.ts   # selected tests
 ```
+
+## Running
+
+```sh
+pnpm build
+pnpm start      # reads .env; listens on port 3000
+```
+
+- Set `ORIGIN` to the exact address you open in the browser (e.g. `http://192.168.0.10:3000` or `https://feeds.example.com`). Otherwise logging in fails with "Cross-site POST form submissions are forbidden".
+- Use HTTPS through a reverse proxy when the app is reachable from outside your network. Behind a proxy, set `ADDRESS_HEADER` (e.g. `X-Forwarded-For`) so that login throttling sees the real client address.
+- All data is in the SQLite file at `DATABASE_PATH`. Changing `APP_PASSWORD` logs out every device.

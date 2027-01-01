@@ -1,0 +1,34 @@
+import { getDb, toId } from '#lib/server/app.ts';
+import { htmlToText } from '#lib/server/feed/parse.ts';
+import { latestItemId, listItems } from '#lib/server/store.ts';
+import type { LayoutServerLoad } from './$types';
+
+const PAGE = 50;
+
+// Depends only on the query string, so opening an article does not reload the list.
+export const load: LayoutServerLoad = ({ url }) => {
+	const view = url.searchParams.get('view');
+	const feedId = toId(url.searchParams.get('feed'));
+	const folderId = toId(url.searchParams.get('folder'));
+	// ponytail: "load more" reloads a longer list; page with listItems({ after }) if lists get huge.
+	const limit = Math.min(Math.max(toId(url.searchParams.get('n')) ?? PAGE, PAGE), 1000);
+	const rows = listItems(getDb(), {
+		feedId,
+		folderId,
+		unreadOnly: view !== 'all' && view !== 'later',
+		readLaterOnly: view === 'later',
+		limit: limit + 1,
+	});
+	return {
+		view: view === 'all' || view === 'later' ? view : ('unread' as const),
+		feedId,
+		folderId,
+		maxId: latestItemId(getDb()),
+		nextLimit: rows.length > limit && limit < 1000 ? limit + PAGE : undefined,
+		items: rows.slice(0, limit).map((row) => {
+			const text = row.summary ?? row.contentText ?? htmlToText(row.contentHtml?.slice(0, 2000)) ?? '';
+			const { id, title, author, date, read, readLater } = row;
+			return { id, feedId: row.feedId, title, author, date, read, readLater, excerpt: text.slice(0, 200) };
+		}),
+	};
+};

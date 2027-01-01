@@ -102,7 +102,7 @@ export function decodeEntities(value: string): string {
 }
 
 /** For display as text only. This is NOT a sanitizer. */
-function htmlToText(html: string | undefined): string | undefined {
+export function htmlToText(html: string | undefined): string | undefined {
 	if (!html) return undefined;
 	const stripped = html.replace(/<\/?(?:br|p|div|li|h[1-6])\b[^<>]*>/gi, ' ').replace(/<[^<>]*>/g, '');
 	return decodeEntities(stripped).replace(/\s+/g, ' ').trim() || undefined;

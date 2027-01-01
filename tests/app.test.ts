@@ -1,0 +1,229 @@
+// Drives the production build in a real browser. Run with `pnpm test:e2e`.
+import assert from 'node:assert/strict';
+import { type ChildProcess, spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer, type AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { type Browser, chromium, type Page } from 'playwright';
+import { openDatabase } from '../src/lib/server/db.ts';
+import type { FeedItem } from '../src/lib/server/feed/parse.ts';
+import { createFolder, saveItems } from '../src/lib/server/store.ts';
+
+const PASSWORD = 'correct horse';
+const dir = mkdtempSync(join(tmpdir(), 'feeds-reader-e2e-'));
+let server: ChildProcess;
+let browser: Browser;
+let page: Page;
+let origin = '';
+const problems: string[] = [];
+
+/** Seeds two feeds that are not due for polling, so no test touches the network. */
+function seed(path: string) {
+	const db = openDatabase(path);
+	const folder = createFolder(db, '기술');
+	const add = (url: string, title: string, folderId: number | null, items: FeedItem[]) => {
+		const sql = "INSERT INTO feed (url, title, folder_id, next_fetch_at) VALUES (?, ?, ?, '9999')";
+		const id = Number(db.prepare(sql).run(url, title, folderId).lastInsertRowid);
+		saveItems(db, id, { format: 'rss', items }, new Date());
+	};
+	const contentHtml =
+		'<p>본문 <b>굵게</b></p><script>window.pwned = 1</script><img src="/x.png" onerror="window.pwned = 1"><a href="/more">링크</a>';
+	add('https://blog.example/rss', '블로그', folder, [
+		{ id: '1', title: '첫 글', url: 'https://blog.example/1', contentHtml, attachments: [], publishedAt: '2024-01-03T00:00:00.000Z' },
+		{ id: '2', title: '둘째 글', contentText: '텍스트', attachments: [], publishedAt: '2024-01-02T00:00:00.000Z' },
+	]);
+	add(
+		'https://social.example/users/alice',
+		'앨리스',
+		null,
+		Array.from({ length: 60 }, (_, i) => ({
+			id: `n${i}`,
+			contentHtml: `<p>노트 ${i}</p>`,
+			author: 'https://social.example/users/alice',
+			attachments: [],
+			publishedAt: new Date(Date.UTC(2023, 0, 1, 0, 60 - i)).toISOString(),
+		})),
+	);
+	db.close();
+}
+
+const freePort = () =>
+	new Promise<number>((resolve) => {
+		const probe = createServer().listen(0, '127.0.0.1', () => {
+			const { port } = probe.address() as AddressInfo;
+			probe.close(() => resolve(port));
+		});
+	});
+
+before(async () => {
+	const DATABASE_PATH = join(dir, 'test.db');
+	seed(DATABASE_PATH);
+	const port = await freePort();
+	origin = `http://127.0.0.1:${port}`;
+	server = spawn(process.execPath, ['build'], {
+		env: { ...process.env, APP_PASSWORD: PASSWORD, DATABASE_PATH, ORIGIN: origin, HOST: '127.0.0.1', PORT: String(port) },
+		stdio: 'inherit',
+	});
+	for (let i = 0; i < 100; i++) {
+		if (await fetch(`${origin}/login`).then((r) => r.ok, () => false)) break;
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
+	browser = await chromium.launch();
+	page = await browser.newPage({ viewport: { width: 1300, height: 800 } });
+	page.setDefaultTimeout(5000);
+	// Images of the made-up feeds must not cause real requests.
+	await page.route((url) => url.origin !== origin, (route) => route.abort());
+	page.on('pageerror', (error) => problems.push(String(error)));
+	page.on('console', (message) => {
+		if (/content security policy|hydration/i.test(message.text())) problems.push(message.text());
+	});
+});
+after(async () => {
+	await browser?.close();
+	server?.kill();
+	rmSync(dir, { recursive: true, force: true });
+});
+
+const nav = () => page.getByRole('navigation', { name: '피드' });
+const list = () => page.getByRole('region', { name: '글 목록' });
+const count = (name: string) => nav().getByRole('link', { name }).locator('.count').innerText({ timeout: 2000 });
+async function eventually(check: () => Promise<void>) {
+	for (let i = 0; ; i++) {
+		try {
+			return await check();
+		} catch (error) {
+			if (i === 30) throw error;
+			await page.waitForTimeout(100);
+		}
+	}
+}
+
+test('everything but the login page needs a session', async () => {
+	for (const path of ['/', '/feeds', '/item/1', '/nope']) {
+		const response = await fetch(origin + path, { redirect: 'manual' });
+		assert.equal(response.status, 303, path);
+		assert.equal(response.headers.get('location'), '/login', path);
+	}
+	const data = await fetch(`${origin}/__data.json`);
+	assert.doesNotMatch(await data.text(), /블로그/);
+	const headers = { 'content-type': 'application/json' };
+	const patch = await fetch(`${origin}/api/items/1`, { method: 'PATCH', headers, body: '{"read":true}' });
+	assert.equal(patch.status, 401);
+	const post = await fetch(`${origin}/api/read`, { method: 'POST', headers, body: '{"maxId":999}' });
+	assert.equal(post.status, 401);
+});
+
+test('login: wrong password is refused, the right one opens the list', async () => {
+	await page.goto(origin);
+	await page.getByLabel('비밀번호').fill('wrong');
+	await page.getByRole('button', { name: '로그인' }).click();
+	await page.getByRole('alert').getByText('비밀번호가 맞지 않습니다').waitFor();
+	await page.getByLabel('비밀번호').fill(PASSWORD);
+	await page.getByRole('button', { name: '로그인' }).click();
+	await list().getByRole('heading', { name: '모든 글' }).waitFor();
+	const [cookie] = await page.context().cookies();
+	assert.equal(cookie?.httpOnly, true);
+	assert.equal(await count('모든 글'), '62');
+	assert.equal(await count('기술'), '2');
+});
+
+test('opening an article shows it sanitized and marks it read without removing it from the list', async () => {
+	await list().getByRole('link', { name: '첫 글' }).click();
+	const article = page.getByRole('article');
+	await article.getByText('본문 굵게').waitFor();
+	assert.equal(await page.evaluate(() => 'pwned' in window), false);
+	assert.equal(await article.getByRole('link', { name: '링크' }).getAttribute('href'), 'https://blog.example/more');
+	await eventually(async () => assert.equal(await count('블로그'), '1'));
+	assert.equal(await list().getByRole('link', { name: '첫 글' }).count(), 1);
+
+	// Marking it unread again must stick while the article stays open.
+	await article.getByRole('button', { name: '안 읽음으로 표시' }).click();
+	await eventually(async () => assert.equal(await count('블로그'), '2'));
+	await page.waitForTimeout(300);
+	assert.equal(await count('블로그'), '2');
+	await article.getByRole('button', { name: '읽음으로 표시' }).click();
+	await eventually(async () => assert.equal(await count('블로그'), '1'));
+});
+
+test('read later has its own view; read articles leave the unread view on the next visit', async () => {
+	await page.getByRole('article').getByRole('button', { name: '나중에 읽기' }).click();
+	await page.getByRole('button', { name: '★ 나중에 읽기' }).waitFor();
+	await nav().getByRole('link', { name: '나중에 읽기' }).click();
+	await list().getByRole('heading', { name: '나중에 읽기' }).waitFor();
+	assert.equal(await list().getByRole('listitem').count(), 1);
+
+	await nav().getByRole('link', { name: '블로그' }).click();
+	await list().getByRole('heading', { name: '블로그' }).waitFor();
+	assert.equal(await list().getByRole('link', { name: '첫 글' }).count(), 0);
+	await list().getByRole('link', { name: '읽은 글도 보기' }).click();
+	await list().getByRole('link', { name: '첫 글' }).waitFor();
+});
+
+test('untitled posts, author handles, load more, mark all read', async () => {
+	await nav().getByRole('link', { name: '앨리스' }).click();
+	await list().getByRole('heading', { name: '앨리스' }).waitFor();
+	const first = list().getByRole('listitem').first();
+	assert.match(await first.innerText(), /@alice@social\.example[^]*노트 0/);
+	assert.equal(await list().getByRole('listitem').count(), 50);
+	await list().getByRole('link', { name: '더 보기' }).click();
+	await eventually(async () => assert.equal(await list().getByRole('listitem').count(), 60));
+
+	await list().getByRole('button', { name: '모두 읽음' }).click();
+	await list().getByText('안 읽은 글이 없습니다').waitFor();
+	assert.equal(await count('모든 글'), '1'); // the other feed is untouched
+});
+
+test('managing folders and feeds', async () => {
+	await nav().getByRole('link', { name: '구독 추가' }).click();
+	await page.getByLabel('새 폴더 이름').fill('친구');
+	await page.getByRole('button', { name: '폴더 추가' }).click();
+	await nav().getByRole('link', { name: '친구' }).waitFor();
+	await page.getByLabel('새 폴더 이름').fill('친구');
+	await page.getByRole('button', { name: '폴더 추가' }).click();
+	await page.getByRole('alert').getByText('이미 있습니다').waitFor();
+
+	const row = page.locator('.feed', { hasText: 'social.example' });
+	await row.getByLabel('피드 이름').fill('앨리스 노트');
+	await row.getByRole('combobox').selectOption({ label: '친구' });
+	await row.getByRole('button', { name: '저장' }).click();
+	await nav().locator('.group', { hasText: '친구' }).getByRole('link', { name: '앨리스 노트' }).waitFor();
+
+	page.once('dialog', (dialog) => dialog.dismiss());
+	await page.getByRole('button', { name: '앨리스 노트 구독 해지' }).click();
+	assert.equal(await nav().getByRole('link', { name: '앨리스 노트' }).count(), 1);
+	page.once('dialog', (dialog) => dialog.accept());
+	await page.getByRole('button', { name: '앨리스 노트 구독 해지' }).click();
+	await nav().getByRole('link', { name: '앨리스 노트' }).waitFor({ state: 'detached' });
+});
+
+test('subscribing to a private address is refused with a message', async () => {
+	await page.getByLabel('주소', { exact: true }).fill(`${origin}/login`);
+	await page.getByRole('button', { name: '구독', exact: true }).click();
+	await page.getByRole('alert').getByText('연결하지 못했습니다').waitFor();
+});
+
+test('small screens show one pane at a time', async () => {
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.goto(`${origin}/?view=all`);
+	await list().getByRole('link', { name: '둘째 글' }).click();
+	await page.getByRole('article').getByText('텍스트').waitFor();
+	assert.equal(await list().isVisible(), false);
+	await page.getByRole('link', { name: '← 목록' }).click();
+	await list().waitFor();
+	await page.getByRole('button', { name: '메뉴' }).click();
+	await nav().getByRole('link', { name: '블로그' }).click();
+	await list().getByRole('heading', { name: '블로그' }).waitFor();
+	assert.equal(await nav().isVisible(), false);
+	assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+});
+
+test('logging out ends the session; no script or CSP errors occurred', async () => {
+	await page.getByRole('button', { name: '메뉴' }).click();
+	await page.getByRole('button', { name: '로그아웃' }).click();
+	await page.getByLabel('비밀번호').waitFor();
+	await page.goto(origin);
+	assert.match(page.url(), /\/login$/);
+	assert.deepEqual(problems, []);
+});

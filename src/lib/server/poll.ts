@@ -10,6 +10,8 @@ const MAX_BACKOFF = 24 * 60 * MINUTE;
 const CONCURRENCY = 5;
 /** Extra ActivityStreams lookups per feed and poll; the rest wait for the next poll. */
 const MAX_LOOKUPS = 20;
+/** How long subscribing waits for those lookups before they continue in the background. */
+const LOOKUP_WAIT = 3000;
 
 const later = (now: Date, ms: number) => new Date(now.getTime() + ms).toISOString();
 const isFeedError = (error: unknown): error is Error =>
@@ -31,7 +33,8 @@ export async function subscribe(
 	);
 	const { id } = db.prepare('SELECT id FROM feed WHERE url = ?').get(loaded.feedUrl) as { id: number };
 	saveFeed(db, id, loaded, now);
-	await lookUpReferences(db, id, options);
+	const lookups = lookUpReferences(db, id, options).catch((error) => console.error('Lookup failed', error));
+	await Promise.race([lookups, new Promise((resolve) => setTimeout(resolve, LOOKUP_WAIT).unref())]);
 	return id;
 }
 
@@ -59,6 +62,7 @@ export function startPolling(db: DatabaseSync): () => void {
 	};
 	void tick();
 	const timer = setInterval(tick, MINUTE);
+	timer.unref(); // do not keep the process alive during shutdown
 	return () => clearInterval(timer);
 }
 
