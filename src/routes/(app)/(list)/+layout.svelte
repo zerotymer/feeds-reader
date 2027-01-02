@@ -20,10 +20,13 @@
 	const heading = $derived(
 		data.view === 'later'
 			? '나중에 읽기'
-			: ((data.feedId && feedTitles.get(data.feedId)) ||
+			: (data.boards.find((board) => board.id === data.boardId)?.name ||
+				(data.feedId && feedTitles.get(data.feedId)) ||
 				data.folders.find((folder) => folder.id === data.folderId)?.name ||
 				'모든 글'),
 	);
+	// Saved and found articles are a mix that "mark all read" would reach beyond.
+	const isStream = $derived(data.view !== 'later' && !data.boardId && !data.search);
 	const selected = $derived(Number(page.params.id));
 
 	let cards = $state(localStorage.getItem('layout') === 'cards');
@@ -38,6 +41,7 @@
 		['j / k', '다음 / 이전 글'],
 		['m', '읽음 ↔ 안 읽음'],
 		['s', '나중에 읽기'],
+		['b', '보드에 저장'],
 		['v', '원문을 새 탭에서 열기'],
 		['Esc', '목록으로 돌아가기'],
 		['Shift + A', '모두 읽음'],
@@ -62,6 +66,7 @@
 	function onkeydown(event: KeyboardEvent) {
 		const target = event.target as HTMLElement;
 		if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || help.open) return;
+		if (document.querySelector(':popover-open')) return;
 		if (target.closest('input, textarea, select, audio, video')) return;
 		const item = items.find(({ id }) => id === selected);
 		const actions: Record<string, () => unknown> = {
@@ -69,6 +74,7 @@
 			KeyK: () => move(-1),
 			KeyM: () => item && mark(item.id, { read: !item.read }),
 			KeyS: () => item && mark(item.id, { readLater: !item.readLater }),
+			KeyB: () => document.querySelector<HTMLElement>('[popovertarget="boards"]')?.click(),
 			KeyV: () => item?.url && window.open(item.url, '_blank', 'noopener,noreferrer'),
 			KeyR: () => refreshAll(),
 			KeyC: toggleCards,
@@ -77,7 +83,7 @@
 		};
 		// Physical keys, so that shortcuts also work while a Korean layout is active.
 		let action = event.shiftKey ? undefined : actions[event.code];
-		if (event.shiftKey && event.code === 'KeyA' && data.view !== 'later' && !data.search) action = markAllRead;
+		if (event.shiftKey && event.code === 'KeyA' && isStream) action = markAllRead;
 		if (event.key === '?') action = () => help.showModal();
 		if (!action) return;
 		event.preventDefault();
@@ -127,6 +133,7 @@
 			<form action="/" role="search">
 				{#if data.feedId}<input type="hidden" name="feed" value={data.feedId} />{/if}
 				{#if data.folderId}<input type="hidden" name="folder" value={data.folderId} />{/if}
+				{#if data.boardId}<input type="hidden" name="board" value={data.boardId} />{/if}
 				{#if data.view === 'later'}<input type="hidden" name="view" value="later" />{/if}
 				<!-- Recreated when the list changes to another one, so that an abandoned query does not linger. -->
 				{#key page.url.search}
@@ -146,7 +153,7 @@
 			<div class="tools">
 				{#if data.search}
 					<a class="button" href="/{query({ q: null, n: null })}">검색 지우기</a>
-				{:else if data.view !== 'later'}
+				{:else if isStream}
 					<a class="button" href="/{query({ view: data.view === 'all' ? null : 'all', n: null })}">
 						{data.view === 'all' ? '안 읽은 글만' : '읽은 글도 보기'}
 					</a>
@@ -189,7 +196,7 @@
 						<p>아직 구독한 피드가 없습니다.</p>
 						<a class="button" href="/feeds">구독 추가</a>
 					{:else}
-						<p>{data.search ? '검색 결과가 없습니다.' : data.view === 'unread' ? '안 읽은 글이 없습니다.' : '글이 없습니다.'}</p>
+						<p>{data.search ? '검색 결과가 없습니다.' : isStream && data.view === 'unread' ? '안 읽은 글이 없습니다.' : '글이 없습니다.'}</p>
 					{/if}
 				</li>
 			{/each}

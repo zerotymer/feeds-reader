@@ -14,7 +14,7 @@
 	]);
 	const inList = $derived(!page.url.pathname.startsWith('/feeds'));
 	const param = (name: string) => (inList ? page.url.searchParams.get(name) : null);
-	const isHome = $derived(inList && !param('feed') && !param('folder') && param('view') !== 'later');
+	const isHome = $derived(inList && !param('feed') && !param('folder') && !param('board') && param('view') !== 'later');
 </script>
 
 {#snippet entry(href: string, label: string, active: boolean, unread = 0, error: string | null = null)}
@@ -30,6 +30,14 @@
 	<nav id="sidebar" class={{ open }} aria-label="피드">
 		{@render entry('/', '모든 글', isHome, total)}
 		{@render entry('/?view=later', '나중에 읽기', param('view') === 'later')}
+		{#if data.boards.length}
+			<div class="group" role="group" aria-labelledby="boards-heading">
+				<span id="boards-heading" class="heading">보드</span>
+				{#each data.boards as board (board.id)}
+					{@render entry(`/?board=${board.id}`, board.name, param('board') === String(board.id))}
+				{/each}
+			</div>
+		{/if}
 		{#each groups as { folder, feeds } (folder?.id)}
 			<div class="group">
 				{#if folder}
@@ -104,6 +112,12 @@
 
 	.group {
 		margin-top: 0.75rem;
+	}
+
+	.heading {
+		padding: 0 0.6rem;
+		color: var(--muted);
+		font-size: 0.8rem;
 	}
 
 	.nested {

@@ -1,5 +1,5 @@
 import { getDb, toId } from '#lib/server/app.ts';
-import { getItem, setRead, setReadLater } from '#lib/server/store.ts';
+import { createBoard, getItem, setOnBoard, setRead, setReadLater } from '#lib/server/store.ts';
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 
@@ -9,5 +9,11 @@ export const PATCH: RequestHandler = async ({ params, request }) => {
 	const change = await request.json().catch(() => null);
 	if (typeof change?.read === 'boolean') setRead(getDb(), id, change.read);
 	if (typeof change?.readLater === 'boolean') setReadLater(getDb(), id, change.readLater);
+	if (change?.board) {
+		const { id: board, name, saved = true } = change.board;
+		const boardId = typeof name === 'string' && name.trim() ? createBoard(getDb(), name.trim()) : toId(board);
+		if (boardId === undefined || typeof saved !== 'boolean') error(400, 'Invalid request');
+		setOnBoard(getDb(), id, boardId, saved);
+	}
 	return new Response(null, { status: 204 });
 };

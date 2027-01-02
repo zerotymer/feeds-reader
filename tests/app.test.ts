@@ -229,6 +229,50 @@ test('search finds read articles, keeps the scope, and can be cleared', async ()
 	assert.equal(await page.getByRole('searchbox').inputValue(), '');
 });
 
+test('boards: save with the keyboard, browse, remove, rename, delete', async () => {
+	await nav().getByRole('link', { name: '블로그' }).click();
+	await list().getByRole('link', { name: '읽은 글도 보기' }).waitFor();
+	await list().getByRole('link', { name: '둘째 글' }).click();
+	const article = page.getByRole('article');
+	await article.getByText('텍스트').waitFor();
+	// Saving must not mark the article as read again.
+	await article.getByRole('button', { name: '안 읽음으로 표시' }).click();
+	await eventually(async () => assert.equal(await count('블로그'), '1'));
+
+	await page.keyboard.press('b');
+	const dialog = page.getByRole('dialog', { name: '보드에 저장' });
+	await dialog.getByLabel('새 보드 이름').fill('읽을거리');
+	await page.keyboard.press('Enter');
+	await eventually(async () => assert.equal(await dialog.getByLabel('읽을거리').isChecked(), true));
+	await dialog.getByLabel('새 보드 이름').fill('업무');
+	await page.keyboard.press('Enter');
+	await eventually(async () => assert.equal(await dialog.getByLabel('업무').isChecked(), true));
+	await dialog.getByLabel('업무').uncheck();
+	await article.getByText('보드 1곳에 저장됨').waitFor();
+	await page.keyboard.press('Escape'); // closes the dialog only
+	await dialog.waitFor({ state: 'hidden' });
+	assert.equal(await article.count(), 1);
+	assert.equal(await count('블로그'), '1');
+
+	await nav().getByRole('link', { name: '읽을거리' }).click();
+	await list().getByRole('heading', { name: '읽을거리' }).waitFor();
+	assert.equal(await list().getByRole('listitem').count(), 1);
+	assert.equal(await list().getByRole('button', { name: '모두 읽음' }).count(), 0);
+	await nav().getByRole('link', { name: '업무' }).click();
+	await list().getByText('글이 없습니다').waitFor();
+
+	await nav().getByRole('link', { name: '구독 추가' }).click();
+	await page.getByLabel('새 보드 이름').fill('업무');
+	await page.getByRole('button', { name: '보드 추가' }).click();
+	await page.getByRole('alert').getByText('같은 이름의 보드가').waitFor();
+	page.once('dialog', (confirm) => confirm.accept());
+	await page.getByRole('button', { name: '업무 보드 삭제' }).click();
+	await nav().getByRole('link', { name: '업무' }).waitFor({ state: 'detached' });
+	await page.getByLabel('보드 이름', { exact: true }).fill('모음');
+	await page.getByLabel('보드 이름', { exact: true }).press('Enter');
+	await nav().getByRole('link', { name: '모음' }).waitFor();
+});
+
 test('untitled posts, author handles, load more, mark all read', async () => {
 	await nav().getByRole('link', { name: '앨리스' }).click();
 	await list().getByRole('heading', { name: '앨리스' }).waitFor();

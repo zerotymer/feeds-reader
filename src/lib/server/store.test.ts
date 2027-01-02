@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { openDatabase } from './db.ts';
+import { MIGRATIONS, openDatabase } from './db.ts';
 import type { Feed, FeedItem } from './feed/parse.ts';
 import * as store from './store.ts';
 
@@ -126,13 +126,12 @@ test('items saved before search existed become searchable', () => {
 	const dir = mkdtempSync(join(tmpdir(), 'feeds-reader-'));
 	try {
 		const path = join(dir, 'test.db');
-		let db = openDatabase(path);
-		store.saveItems(db, addFeed(db, 'a'), feed(item('옛날 글')), NOW);
-		// Back to the first version of the schema.
-		db.exec(`DROP TRIGGER item_search_insert; DROP TRIGGER item_search_update;
-			ALTER TABLE item DROP COLUMN search_text; PRAGMA user_version = 1`);
-		db.close();
-		db = openDatabase(path);
+		const old = new DatabaseSync(path);
+		old.exec(`${MIGRATIONS[0]}; PRAGMA user_version = 1;
+			INSERT INTO feed (url, next_fetch_at) VALUES ('a', '');
+			INSERT INTO item (feed_id, guid, title, attachments, date) VALUES (1, '1', '옛날 글', '[]', '2024')`);
+		old.close();
+		const db = openDatabase(path);
 		assert.deepEqual(titles(db, { search: '옛날' }), ['옛날 글']);
 		db.close();
 	} finally {
@@ -166,4 +165,32 @@ test('deleting a folder keeps its feeds; deleting a feed removes its items', () 
 	assert.equal(store.listFeeds(db)[0]!.title, 'a');
 	store.deleteFeed(db, id);
 	assert.deepEqual(store.listItems(db), []);
+});
+
+test('boards: an item can be on several; removing boards keeps items, removing items empties boards', () => {
+	const db = openDatabase(':memory:');
+	const feedId = addFeed(db, 'a');
+	store.saveItems(db, feedId, feed(item('2'), item('1')), NOW);
+	const [second, first] = store.listItems(db).map((i) => i.id) as [number, number];
+	const work = store.createBoard(db, '일');
+	const home = store.createBoard(db, '집');
+	assert.equal(store.createBoard(db, '일'), work);
+
+	for (const board of [work, work, home]) store.setOnBoard(db, first, board, true);
+	store.setOnBoard(db, second, work, true);
+	store.setOnBoard(db, second, 999, true); // a board deleted in another tab
+	store.setRead(db, first, true);
+	assert.deepEqual(titles(db, { boardId: work }), ['2', '1']);
+	assert.deepEqual(titles(db, { boardId: work, search: '1' }), ['1']);
+	assert.deepEqual(store.boardsOf(db, first).sort(), [work, home].sort());
+	assert.deepEqual(store.boardsOf(db, second), [work]);
+
+	store.setOnBoard(db, second, work, false);
+	assert.deepEqual(titles(db, { boardId: work }), ['1']);
+	store.renameBoard(db, home, '우리 집');
+	store.deleteBoard(db, work);
+	assert.deepEqual(store.listBoards(db).map((b) => b.name), ['우리 집']);
+	assert.equal(store.listItems(db).length, 2);
+	store.deleteFeed(db, feedId);
+	assert.deepEqual(titles(db, { boardId: home }), []);
 });

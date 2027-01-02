@@ -30,6 +30,34 @@
 	{#each data.folders as folder (folder.id)}<option value={String(folder.id)}>{folder.name}</option>{/each}
 {/snippet}
 
+{#snippet names(label: string, kind: string, rows: { id: number; name: string }[], note: string, error?: string)}
+	<section>
+		<h2>{label}</h2>
+		{#each rows as { id, name } (id)}
+			<div class="row">
+				<form class="row grow" method="POST" action="?/save{kind}" {@attach enhance(keepValues)}>
+					<input type="hidden" name="id" value={id} />
+					<input class="grow" name="name" value={name} aria-label="{label} 이름" required />
+					<button>저장</button>
+				</form>
+				<form
+					method="POST"
+					action="?/delete{kind}"
+					{@attach enhance(confirmed(`'${name}' ${label}를 삭제할까요? ${note}`))}
+				>
+					<input type="hidden" name="id" value={id} />
+					<button class="danger" aria-label="{name} {label} 삭제">삭제</button>
+				</form>
+			</div>
+		{/each}
+		<form class="row" method="POST" action="?/save{kind}" {@attach enhance()}>
+			<input class="grow" name="name" placeholder="새 {label} 이름" aria-label="새 {label} 이름" required />
+			<button>{label} 추가</button>
+		</form>
+		{#if error}<p class="error" role="alert">{error}</p>{/if}
+	</section>
+{/snippet}
+
 <main>
 	<h1>구독 관리</h1>
 
@@ -53,31 +81,8 @@
 		<p class="muted">RSS, Atom, JSON Feed, ActivityStreams(Mastodon 프로필 등)를 지원합니다.</p>
 	</section>
 
-	<section>
-		<h2>폴더</h2>
-		{#each data.folders as folder (folder.id)}
-			<div class="row">
-				<form class="row grow" method="POST" action="?/saveFolder" {@attach enhance(keepValues)}>
-					<input type="hidden" name="id" value={folder.id} />
-					<input class="grow" name="name" value={folder.name} aria-label="폴더 이름" required />
-					<button>저장</button>
-				</form>
-				<form
-					method="POST"
-					action="?/deleteFolder"
-					{@attach enhance(confirmed(`'${folder.name}' 폴더를 삭제할까요? 안에 있는 피드는 유지됩니다.`))}
-				>
-					<input type="hidden" name="id" value={folder.id} />
-					<button class="danger" aria-label="{folder.name} 폴더 삭제">삭제</button>
-				</form>
-			</div>
-		{/each}
-		<form class="row" method="POST" action="?/saveFolder" {@attach enhance()}>
-			<input class="grow" name="name" placeholder="새 폴더 이름" aria-label="새 폴더 이름" required />
-			<button>폴더 추가</button>
-		</form>
-		{#if form?.folderError}<p class="error" role="alert">{form.folderError}</p>{/if}
-	</section>
+	{@render names('폴더', 'Folder', data.folders, '안에 있는 피드는 유지됩니다.', form?.folderError)}
+	{@render names('보드', 'Board', data.boards, '저장한 글 자체는 삭제되지 않습니다.', form?.boardError)}
 
 	<section>
 		<h2>가져오기 · 내보내기</h2>
@@ -111,7 +116,7 @@
 					<form
 						method="POST"
 						action="?/deleteFeed"
-						{@attach enhance(confirmed(`'${feed.title}' 구독을 해지할까요? 나중에 읽기로 저장한 글을 포함해 이 피드의 글이 모두 삭제됩니다.`))}
+						{@attach enhance(confirmed(`'${feed.title}' 구독을 해지할까요? 나중에 읽기나 보드에 저장한 글을 포함해 이 피드의 글이 모두 삭제됩니다.`))}
 					>
 						<input type="hidden" name="id" value={feed.id} />
 						<button class="danger" aria-label="{feed.title} 구독 해지">해지</button>
