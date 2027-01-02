@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { htmlToText } from './feed/parse.ts';
 
 // Append only: each entry runs once, tracked by PRAGMA user_version.
 // All times are ISO 8601 UTC strings, so they sort as text.
@@ -54,10 +55,30 @@ const MIGRATIONS = [
 		name TEXT -- NULL when the server refuses to tell
 	) STRICT;
 	`,
+	`
+	-- Plain text of the item, kept current by the triggers. See searchable().
+	ALTER TABLE item ADD COLUMN search_text TEXT NOT NULL DEFAULT '';
+	UPDATE item SET search_text = searchable(title, summary, content_text, content_html);
+	CREATE TRIGGER item_search_insert AFTER INSERT ON item BEGIN
+		UPDATE item SET search_text = searchable(new.title, new.summary, new.content_text, new.content_html) WHERE id = new.id;
+	END;
+	CREATE TRIGGER item_search_update AFTER UPDATE OF title, summary, content_text, content_html ON item BEGIN
+		UPDATE item SET search_text = searchable(new.title, new.summary, new.content_text, new.content_html) WHERE id = new.id;
+	END;
+	`,
 ];
+
+/** Makes text comparable: ignores case, full-width forms and how Hangul is composed. */
+export const foldText = (text: string) => text.normalize('NFKC').toLowerCase();
+
+function searchable(title: unknown, summary: unknown, text: unknown, html: unknown): string {
+	const body = htmlToText((html as string | null) ?? undefined);
+	return foldText([title, summary, text, body].filter(Boolean).join('\n'));
+}
 
 export function openDatabase(path: string): DatabaseSync {
 	const db = new DatabaseSync(path);
+	db.function('searchable', { deterministic: true }, searchable);
 	db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
 	const { user_version: version } = db.prepare('PRAGMA user_version').get() as { user_version: number };
 	if (version > MIGRATIONS.length) throw new Error('Database was created by a newer version of this app');

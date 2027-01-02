@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { transaction } from './db.ts';
+import { foldText, transaction } from './db.ts';
 import type { Attachment, Feed } from './feed/parse.ts';
 import type { OpmlEntry } from './opml.ts';
 
@@ -39,6 +39,8 @@ export interface Scope {
 export interface ItemQuery extends Scope {
 	unreadOnly?: boolean;
 	readLaterOnly?: boolean;
+	/** Words that must all occur in the title or text; parts of words match too. */
+	search?: string;
 	/** Last item of the previous page. */
 	after?: { date: string; id: number };
 	limit?: number;
@@ -141,6 +143,12 @@ export function listItems(db: DatabaseSync, query: ItemQuery = {}): ItemRow[] {
 	const values: (string | number)[] = [...params];
 	if (query.unreadOnly) where.push('read = 0');
 	if (query.readLaterOnly) where.push('read_later = 1');
+	// ponytail: scans every item. FTS5's trigram index is faster but cannot find two-letter words,
+	// which are most Korean nouns; add it for longer words if searching gets slow.
+	for (const word of foldText(query.search ?? '').split(/\s+/).filter(Boolean)) {
+		where.push('instr(search_text, ?) > 0');
+		values.push(word);
+	}
 	if (query.after) {
 		where.push('(date, item.id) < (?, ?)');
 		values.push(query.after.date, query.after.id);

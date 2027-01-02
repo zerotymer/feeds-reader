@@ -201,6 +201,34 @@ test('card view shows images, opens articles alone and is remembered', async () 
 	assert.equal(await list().locator('img').count(), 0);
 });
 
+test('search finds read articles, keeps the scope, and can be cleared', async () => {
+	await nav().getByRole('link', { name: '블로그' }).click();
+	await list().getByRole('link', { name: '읽은 글도 보기' }).waitFor();
+	await page.keyboard.press('/');
+	await page.keyboard.type('굵게');
+	await page.keyboard.press('Enter');
+	await list().getByRole('link', { name: '검색 지우기' }).waitFor();
+	assert.equal(await list().getByRole('listitem').count(), 1);
+	assert.equal(await list().getByRole('button', { name: '모두 읽음' }).count(), 0);
+	await page.keyboard.press('j'); // shortcuts work again right after searching
+	await page.getByRole('article').getByText('본문 굵게').waitFor();
+	assert.equal(await page.getByRole('searchbox').inputValue(), '굵게');
+
+	// Refreshing the list must not discard a query being typed.
+	await page.getByRole('searchbox').fill('노트');
+	const refreshed = page.waitForResponse(/__data\.json/);
+	await list().getByRole('button', { name: '새로고침' }).click();
+	await (await refreshed).finished();
+	await page.waitForTimeout(200);
+	assert.equal(await page.getByRole('searchbox').inputValue(), '노트');
+	await page.getByRole('searchbox').focus();
+	await page.keyboard.press('Enter');
+	await list().getByText('검색 결과가 없습니다').waitFor(); // those are in the other feed
+	await list().getByRole('link', { name: '검색 지우기' }).click();
+	await list().getByRole('link', { name: '둘째 글' }).waitFor();
+	assert.equal(await page.getByRole('searchbox').inputValue(), '');
+});
+
 test('untitled posts, author handles, load more, mark all read', async () => {
 	await nav().getByRole('link', { name: '앨리스' }).click();
 	await list().getByRole('heading', { name: '앨리스' }).waitFor();

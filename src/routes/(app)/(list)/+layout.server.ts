@@ -9,6 +9,8 @@ const PAGE = 50;
 // Depends only on the query string, so opening an article does not reload the list.
 export const load: LayoutServerLoad = ({ url }) => {
 	const view = url.searchParams.get('view');
+	// Limited because SQLite refuses very long conditions.
+	const search = url.searchParams.get('q')?.trim().slice(0, 200) || undefined;
 	const feedId = toId(url.searchParams.get('feed'));
 	const folderId = toId(url.searchParams.get('folder'));
 	// ponytail: "load more" reloads a longer list; page with listItems({ after }) if lists get huge.
@@ -16,12 +18,14 @@ export const load: LayoutServerLoad = ({ url }) => {
 	const rows = listItems(getDb(), {
 		feedId,
 		folderId,
-		unreadOnly: view !== 'all' && view !== 'later',
+		unreadOnly: !search && view !== 'all' && view !== 'later',
 		readLaterOnly: view === 'later',
+		search,
 		limit: limit + 1,
 	});
 	return {
 		view: view === 'all' || view === 'later' ? view : ('unread' as const),
+		search,
 		feedId,
 		folderId,
 		maxId: latestItemId(getDb()),
