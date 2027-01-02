@@ -15,6 +15,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		redirect(303, '/login');
 	}
 	const response = await resolve(event);
+	if (event.url.pathname.startsWith('/api/')) response.headers.set('cache-control', 'no-store');
 	response.headers.set('x-content-type-options', 'nosniff');
 	response.headers.set('referrer-policy', 'same-origin');
 	return response;

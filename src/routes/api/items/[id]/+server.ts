@@ -1,7 +1,15 @@
 import { getDb, toId } from '#lib/server/app.ts';
 import { createBoard, getItem, setOnBoard, setRead, setReadLater } from '#lib/server/store.ts';
-import { error } from '@sveltejs/kit';
+import { article } from '#lib/server/views.ts';
+import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+
+// Does not mark the article as read: links are also loaded when merely hovered.
+export const GET: RequestHandler = ({ params }) => {
+	const data = article(toId(params.id));
+	if (!data) error(404, 'Not found');
+	return json(data);
+};
 
 export const PATCH: RequestHandler = async ({ params, request }) => {
 	const id = toId(params.id);

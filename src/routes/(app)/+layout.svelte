@@ -1,11 +1,25 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { sendMarks } from '#lib/marks.svelte.ts';
+	import { onMount } from 'svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
 	let open = $state(false);
 	afterNavigate(() => (open = false));
+
+	// Sends what was read offline, then has the service worker store articles for the next time.
+	// There is no service worker on plain http, except on localhost.
+	async function sync() {
+		await sendMarks();
+		(await navigator.serviceWorker?.ready)?.active?.postMessage('sync');
+	}
+	onMount(() => {
+		void sync();
+		const timer = setInterval(sync, 30 * 60_000);
+		return () => clearInterval(timer);
+	});
 
 	const total = $derived(data.feeds.reduce((sum, feed) => sum + feed.unread, 0));
 	const groups = $derived([
@@ -24,6 +38,8 @@
 		{#if unread}<span class="count">{unread}</span>{/if}
 	</a>
 {/snippet}
+
+<svelte:window ononline={sync} />
 
 <div class="app">
 	<button class="menu" aria-expanded={open} aria-controls="sidebar" onclick={() => (open = !open)}>메뉴</button>
