@@ -79,4 +79,19 @@ export const actions: Actions = {
 		const id = toId((await request.formData()).get('id'));
 		if (id !== undefined) store.deleteFolder(getDb(), id);
 	},
+	saveBoard: async ({ request }) => {
+		const form = await request.formData();
+		const name = text(form, 'name');
+		const id = toId(form.get('id'));
+		if (!name) return fail(400, { boardError: '보드 이름을 입력하세요.' });
+		if (store.listBoards(getDb()).some((board) => board.name === name && board.id !== id)) {
+			return fail(400, { boardError: '같은 이름의 보드가 이미 있습니다.' });
+		}
+		if (id === undefined) store.createBoard(getDb(), name);
+		else store.renameBoard(getDb(), id, name);
+	},
+	deleteBoard: async ({ request }) => {
+		const id = toId((await request.formData()).get('id'));
+		if (id !== undefined) store.deleteBoard(getDb(), id);
+	},
 };

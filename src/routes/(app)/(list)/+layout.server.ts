@@ -13,13 +13,15 @@ export const load: LayoutServerLoad = ({ url }) => {
 	const search = url.searchParams.get('q')?.trim().slice(0, 200) || undefined;
 	const feedId = toId(url.searchParams.get('feed'));
 	const folderId = toId(url.searchParams.get('folder'));
+	const boardId = toId(url.searchParams.get('board'));
 	// ponytail: "load more" reloads a longer list; page with listItems({ after }) if lists get huge.
 	const limit = Math.min(Math.max(toId(url.searchParams.get('n')) ?? PAGE, PAGE), 1000);
 	const rows = listItems(getDb(), {
 		feedId,
 		folderId,
-		unreadOnly: !search && view !== 'all' && view !== 'later',
+		unreadOnly: !search && boardId === undefined && view !== 'all' && view !== 'later',
 		readLaterOnly: view === 'later',
+		boardId,
 		search,
 		limit: limit + 1,
 	});
@@ -28,6 +30,7 @@ export const load: LayoutServerLoad = ({ url }) => {
 		search,
 		feedId,
 		folderId,
+		boardId,
 		maxId: latestItemId(getDb()),
 		nextLimit: rows.length > limit && limit < 1000 ? limit + PAGE : undefined,
 		items: rows.slice(0, limit).map((row) => {

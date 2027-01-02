@@ -50,6 +50,7 @@ In `src/lib/server/`: `db.ts` opens the database and holds the schema, `store.ts
 
 - Nested layouts split the panes: `(app)` loads the sidebar, `(app)/(list)` the article list, `item/[id]` the article. The list depends only on the query string, so opening an article does not reload it.
 - Read and read-later changes go through `mark()` in `src/lib/marks.svelte.ts`, which overlays them on the loaded list. That keeps an article in the unread list while it is being read.
+- Board changes reload only `app:boards`. Do not use `refreshAll` while an article is open for reading: it drops read articles from the unread list.
 - Never change state in a `load` function: links are preloaded on hover.
 - `hooks.server.ts` requires a session for every route except `/login`.
 - Only render feed HTML that went through `sanitize()`; `{@html}` is used in exactly one place.

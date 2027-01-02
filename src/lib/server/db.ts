@@ -3,7 +3,7 @@ import { htmlToText } from './feed/parse.ts';
 
 // Append only: each entry runs once, tracked by PRAGMA user_version.
 // All times are ISO 8601 UTC strings, so they sort as text.
-const MIGRATIONS = [
+export const MIGRATIONS = [
 	`
 	CREATE TABLE folder (
 		id INTEGER PRIMARY KEY,
@@ -65,6 +65,19 @@ const MIGRATIONS = [
 	CREATE TRIGGER item_search_update AFTER UPDATE OF title, summary, content_text, content_html ON item BEGIN
 		UPDATE item SET search_text = searchable(new.title, new.summary, new.content_text, new.content_html) WHERE id = new.id;
 	END;
+	`,
+	`
+	CREATE TABLE board (
+		id INTEGER PRIMARY KEY,
+		name TEXT NOT NULL UNIQUE
+	) STRICT;
+
+	CREATE TABLE board_item (
+		board_id INTEGER NOT NULL REFERENCES board(id) ON DELETE CASCADE,
+		item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+		PRIMARY KEY (board_id, item_id)
+	) STRICT, WITHOUT ROWID;
+	CREATE INDEX board_item_item ON board_item(item_id);
 	`,
 ];
 

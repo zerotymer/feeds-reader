@@ -22,9 +22,11 @@ Feed HTML is sanitized before display, and a Content Security Policy blocks scri
 
 Search covers the titles and text of all stored items, read ones included, or only those of the open feed or folder.
 
+Articles can be collected on named boards, next to the single read-later list.
+
 Also included: keyboard shortcuts (press `?`), a card view, OPML import and export, and installation as an app (PWA).
 
-Planned: boards, offline reading, push notifications.
+Planned: offline reading, push notifications.
 
 ## Development
 

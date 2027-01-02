@@ -39,6 +39,7 @@ export interface Scope {
 export interface ItemQuery extends Scope {
 	unreadOnly?: boolean;
 	readLaterOnly?: boolean;
+	boardId?: number;
 	/** Words that must all occur in the title or text; parts of words match too. */
 	search?: string;
 	/** Last item of the previous page. */
@@ -109,6 +110,40 @@ export function importFeeds(db: DatabaseSync, entries: OpmlEntry[], now = new Da
 	});
 }
 
+// --- Boards: named collections of saved items ---
+
+/** Returns the existing board if the name is taken. */
+export function createBoard(db: DatabaseSync, name: string): number {
+	db.prepare('INSERT INTO board (name) VALUES (?) ON CONFLICT DO NOTHING').run(name);
+	return (db.prepare('SELECT id FROM board WHERE name = ?').get(name) as { id: number }).id;
+}
+
+export function renameBoard(db: DatabaseSync, id: number, name: string): void {
+	db.prepare('UPDATE board SET name = ? WHERE id = ?').run(name, id);
+}
+
+/** The items themselves are kept. */
+export function deleteBoard(db: DatabaseSync, id: number): void {
+	db.prepare('DELETE FROM board WHERE id = ?').run(id);
+}
+
+export function listBoards(db: DatabaseSync): { id: number; name: string }[] {
+	return db.prepare('SELECT id, name FROM board ORDER BY name').all() as { id: number; name: string }[];
+}
+
+/** Ids of the boards that contain the item. */
+export function boardsOf(db: DatabaseSync, itemId: number): number[] {
+	return db.prepare('SELECT board_id AS id FROM board_item WHERE item_id = ?').all(itemId).map((row) => row.id as number);
+}
+
+/** Does nothing if the board no longer exists. */
+export function setOnBoard(db: DatabaseSync, itemId: number, boardId: number, saved: boolean): void {
+	const sql = saved
+		? 'INSERT INTO board_item (item_id, board_id) SELECT ?, id FROM board WHERE id = ? ON CONFLICT DO NOTHING'
+		: 'DELETE FROM board_item WHERE item_id = ? AND board_id = ?';
+	db.prepare(sql).run(itemId, boardId);
+}
+
 // --- Items ---
 
 function scopeFilter({ feedId, folderId }: Scope): { where: string[]; params: number[] } {
@@ -143,6 +178,10 @@ export function listItems(db: DatabaseSync, query: ItemQuery = {}): ItemRow[] {
 	const values: (string | number)[] = [...params];
 	if (query.unreadOnly) where.push('read = 0');
 	if (query.readLaterOnly) where.push('read_later = 1');
+	if (query.boardId !== undefined) {
+		where.push('item.id IN (SELECT item_id FROM board_item WHERE board_id = ?)');
+		values.push(query.boardId);
+	}
 	// ponytail: scans every item. FTS5's trigram index is faster but cannot find two-letter words,
 	// which are most Korean nouns; add it for longer words if searching gets slow.
 	for (const word of foldText(query.search ?? '').split(/\s+/).filter(Boolean)) {
