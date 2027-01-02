@@ -60,3 +60,5 @@ In `src/lib/server/`: `db.ts` opens the database and holds the schema, `store.ts
 ## Verification
 
 Run `git diff --check` for tracked changes and review `git status --short` for new files. Run `pnpm test`, `pnpm test:e2e` and `pnpm check` and report any checks you could not run.
+
+CI (`.github/workflows/ci.yml`) runs the same commands on the oldest supported Node and on the Dockerfile's version, and starts the Docker image. Keep its Node versions in step with `engines` and the `Dockerfile`.
