@@ -42,6 +42,7 @@ In `src/lib/server/`: `db.ts` opens the database and holds the schema, `store.ts
 - Schema changes: append to `MIGRATIONS` in `db.ts`; never edit an entry that has been released.
 - `item.date` is set once: the published date, or the first-seen time when that is missing or in the future. Re-saving an item never changes its date, read or read-later state.
 - ActivityStreams boosts arrive as bare URLs and are stored with `pending = 1` until `poll.ts` fetches the post. Author names live in `actor` and are joined in `listItems`.
+- Search matches `item.search_text`, which database triggers fill through the SQL function `searchable()` registered in `openDatabase`. Other SQLite tools can read the file but cannot write items. If `searchable()` changes, add a migration that refills the column.
 - `transaction()` callbacks must be synchronous because the connection is shared.
 - Tests use `:memory:` databases and pass `now` explicitly.
 

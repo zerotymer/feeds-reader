@@ -32,6 +32,7 @@
 		localStorage.setItem('layout', cards ? 'cards' : 'list');
 	}
 
+	let searchBox = $state<HTMLInputElement>();
 	let help: HTMLDialogElement;
 	const SHORTCUTS = [
 		['j / k', '다음 / 이전 글'],
@@ -40,6 +41,7 @@
 		['v', '원문을 새 탭에서 열기'],
 		['Esc', '목록으로 돌아가기'],
 		['Shift + A', '모두 읽음'],
+		['/', '검색'],
 		['r', '새로고침'],
 		['c', '카드 ↔ 목록 보기'],
 		['?', '단축키 도움말'],
@@ -70,11 +72,12 @@
 			KeyV: () => item?.url && window.open(item.url, '_blank', 'noopener,noreferrer'),
 			KeyR: () => refreshAll(),
 			KeyC: toggleCards,
+			Slash: () => searchBox?.focus(),
 			Escape: () => page.params.id && goto(`/${page.url.search}`, { reset: false }),
 		};
 		// Physical keys, so that shortcuts also work while a Korean layout is active.
 		let action = event.shiftKey ? undefined : actions[event.code];
-		if (event.shiftKey && event.code === 'KeyA' && data.view !== 'later') action = markAllRead;
+		if (event.shiftKey && event.code === 'KeyA' && data.view !== 'later' && !data.search) action = markAllRead;
 		if (event.key === '?') action = () => help.showModal();
 		if (!action) return;
 		event.preventDefault();
@@ -102,7 +105,7 @@
 	}
 </script>
 
-<svelte:head><title>{heading} · 피드 리더</title></svelte:head>
+<svelte:head><title>{data.search ? `‘${data.search}’ 검색 · ` : ''}{heading} · 피드 리더</title></svelte:head>
 
 <svelte:window {onkeydown} />
 
@@ -121,8 +124,29 @@
 	<section class="list" aria-label="글 목록">
 		<header>
 			<h1>{heading}</h1>
+			<form action="/" role="search">
+				{#if data.feedId}<input type="hidden" name="feed" value={data.feedId} />{/if}
+				{#if data.folderId}<input type="hidden" name="folder" value={data.folderId} />{/if}
+				{#if data.view === 'later'}<input type="hidden" name="view" value="later" />{/if}
+				<!-- Recreated when the list changes to another one, so that an abandoned query does not linger. -->
+				{#key page.url.search}
+					<input
+						bind:this={searchBox}
+						type="search"
+						name="q"
+						value={data.search ?? ''}
+						maxlength="200"
+						required
+						placeholder="{heading}에서 검색"
+						aria-label="검색"
+					/>
+				{/key}
+				<button>검색</button>
+			</form>
 			<div class="tools">
-				{#if data.view !== 'later'}
+				{#if data.search}
+					<a class="button" href="/{query({ q: null, n: null })}">검색 지우기</a>
+				{:else if data.view !== 'later'}
 					<a class="button" href="/{query({ view: data.view === 'all' ? null : 'all', n: null })}">
 						{data.view === 'all' ? '안 읽은 글만' : '읽은 글도 보기'}
 					</a>
@@ -165,7 +189,7 @@
 						<p>아직 구독한 피드가 없습니다.</p>
 						<a class="button" href="/feeds">구독 추가</a>
 					{:else}
-						<p>{data.view === 'unread' ? '안 읽은 글이 없습니다.' : '글이 없습니다.'}</p>
+						<p>{data.search ? '검색 결과가 없습니다.' : data.view === 'unread' ? '안 읽은 글이 없습니다.' : '글이 없습니다.'}</p>
 					{/if}
 				</li>
 			{/each}
@@ -204,6 +228,17 @@
 		margin: 0 0 0.5rem;
 		font-size: 1.25rem;
 		overflow-wrap: anywhere;
+	}
+
+	form[role='search'] {
+		display: flex;
+		gap: 0.5rem;
+		margin-bottom: 0.5rem;
+	}
+
+	input[type='search'] {
+		flex: 1;
+		min-width: 0;
 	}
 
 	.tools {

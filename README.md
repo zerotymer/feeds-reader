@@ -20,9 +20,11 @@ Items are kept until their feed is deleted.
 
 Feed HTML is sanitized before display, and a Content Security Policy blocks scripts in it. Images load directly from their own servers.
 
+Search covers the titles and text of all stored items, read ones included, or only those of the open feed or folder.
+
 Also included: keyboard shortcuts (press `?`), a card view, OPML import and export, and installation as an app (PWA).
 
-Planned: search, boards, offline reading, push notifications.
+Planned: boards, offline reading, push notifications.
 
 ## Development
 

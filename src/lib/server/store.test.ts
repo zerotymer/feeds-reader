@@ -89,6 +89,57 @@ test('filters, pagination and unread counts', () => {
 	assert.deepEqual(store.listFeeds(db).map((f) => [f.title, f.unread]), [['a', 2], ['b', 1]]);
 });
 
+test('search: all words, any case, Korean parts of words, text but not markup', () => {
+	const db = openDatabase(':memory:');
+	const a = addFeed(db, 'a');
+	const b = addFeed(db, 'b');
+	store.saveItems(
+		db,
+		a,
+		feed(
+			item('SvelteKit 배포하기', { contentHtml: '<p class="lead">도커로 <b>검</b>색 서버를 R&amp;D</p>' }),
+			item('100% 완료', { contentText: 'ÉCOLE' }),
+		),
+		NOW,
+	);
+	store.saveItems(db, b, feed(item('검색 엔진')), NOW);
+	const search = (text: string, query: store.ItemQuery = {}) => titles(db, { ...query, search: text });
+	assert.deepEqual(search('검색'), ['검색 엔진', 'SvelteKit 배포하기']);
+	assert.deepEqual(search('검색'.normalize('NFD'), { feedId: a }), ['SvelteKit 배포하기']);
+	assert.deepEqual(search(' sveltekit  서버 '), ['SvelteKit 배포하기']);
+	assert.deepEqual(search('r&d'), ['SvelteKit 배포하기']);
+	assert.deepEqual(search('école'), ['100% 완료']);
+	assert.deepEqual(search('0%'), ['100% 완료']);
+	assert.deepEqual(search('%'), ['100% 완료']);
+	assert.deepEqual(search('lead'), []);
+	assert.deepEqual(search('엔진 도커'), []);
+	assert.equal(search(' ').length, 3);
+	assert.equal(search('가 '.repeat(100)).length, 0);
+
+	// Edits, including those made outside saveItems(), are found.
+	db.prepare("UPDATE item SET title = '바뀐 제목' WHERE title = '검색 엔진'").run();
+	assert.deepEqual(search('엔진'), []);
+	assert.deepEqual(search('바뀐'), ['바뀐 제목']);
+});
+
+test('items saved before search existed become searchable', () => {
+	const dir = mkdtempSync(join(tmpdir(), 'feeds-reader-'));
+	try {
+		const path = join(dir, 'test.db');
+		let db = openDatabase(path);
+		store.saveItems(db, addFeed(db, 'a'), feed(item('옛날 글')), NOW);
+		// Back to the first version of the schema.
+		db.exec(`DROP TRIGGER item_search_insert; DROP TRIGGER item_search_update;
+			ALTER TABLE item DROP COLUMN search_text; PRAGMA user_version = 1`);
+		db.close();
+		db = openDatabase(path);
+		assert.deepEqual(titles(db, { search: '옛날' }), ['옛날 글']);
+		db.close();
+	} finally {
+		rmSync(dir, { recursive: true });
+	}
+});
+
 test('mark all read respects the scope and items that arrived later', () => {
 	const db = openDatabase(':memory:');
 	const a = addFeed(db, 'a');
