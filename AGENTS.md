@@ -55,7 +55,9 @@ In `src/lib/server/`: `db.ts` opens the database and holds the schema, `store.ts
 - `hooks.server.ts` requires a session for every route except `/login`.
 - Only render feed HTML that went through `sanitize()`; `{@html}` is used in exactly one place.
 - Keyboard shortcuts are in `(app)/(list)/+layout.svelte` and match physical keys (`event.code`), so they work with a Korean layout active.
-- There is no service worker: installation does not need one, and offline reading is not implemented.
+- Pages load their data from `GET /api/*` (built in `src/lib/server/views.ts`) through `api()` in universal `load` functions. Do not add server `load` functions under `(app)`: the service worker stores API responses, not SvelteKit's internal data requests.
+- `src/service-worker/index.ts` goes to the network first and falls back to stored responses. Rename its `DATA` cache when an API response changes incompatibly.
+- `mark()` queues changes in localStorage until the server confirms them. Other changes need a connection.
 - The PNG icons in `static/` are rendered from `icon.svg`; regenerate them when it changes.
 - The UI is in Korean; code and comments are in English.
 

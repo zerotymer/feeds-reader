@@ -24,9 +24,11 @@ Search covers the titles and text of all stored items, read ones included, or on
 
 Articles can be collected on named boards, next to the single read-later list.
 
+The newest 50 unread and 50 read-later articles are stored on the device whenever the app is open, and can be read while the server is unreachable. Read and read-later changes are sent once it is back. Images are not stored. Logging out removes the stored articles.
+
 Also included: keyboard shortcuts (press `?`), a card view, OPML import and export, and installation as an app (PWA).
 
-Planned: offline reading, push notifications.
+Planned: push notifications.
 
 ## Development
 
@@ -60,5 +62,5 @@ pnpm start      # reads .env; listens on port 3000
 
 - Set `ORIGIN` to the exact address you open in the browser (e.g. `http://192.168.0.10:3000` or `https://feeds.example.com`). Otherwise logging in fails with "Cross-site POST form submissions are forbidden".
 - Use HTTPS through a reverse proxy when the app is reachable from outside your network. Behind a proxy, set `ADDRESS_HEADER` (e.g. `X-Forwarded-For`) so that login throttling sees the real client address.
-- Installing as an app needs HTTPS, except on `localhost`.
+- Installing as an app and offline reading need HTTPS, except on `localhost`.
 - All data is in the SQLite file at `DATABASE_PATH`, or in the `data` volume with Docker. Stop the app before copying the file. Changing `APP_PASSWORD` logs out every device.

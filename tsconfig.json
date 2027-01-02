@@ -9,5 +9,6 @@
 		"types": ["node", "$app/types"]
 	},
 	"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
-	"include": ["src", "tests", "vite.config.ts"]
+	"include": ["src", "tests", "vite.config.ts"],
+	"exclude": ["src/service-worker"]
 }

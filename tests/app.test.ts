@@ -58,19 +58,23 @@ const freePort = () =>
 		});
 	});
 
-before(async () => {
+async function startServer() {
+	const { port } = new URL(origin);
 	const DATABASE_PATH = join(dir, 'test.db');
-	seed(DATABASE_PATH);
-	const port = await freePort();
-	origin = `http://127.0.0.1:${port}`;
 	server = spawn(process.execPath, ['build'], {
-		env: { ...process.env, APP_PASSWORD: PASSWORD, DATABASE_PATH, ORIGIN: origin, HOST: '127.0.0.1', PORT: String(port) },
+		env: { ...process.env, APP_PASSWORD: PASSWORD, DATABASE_PATH, ORIGIN: origin, HOST: '127.0.0.1', PORT: port },
 		stdio: 'inherit',
 	});
 	for (let i = 0; i < 100; i++) {
 		if (await fetch(`${origin}/login`).then((r) => r.ok, () => false)) break;
 		await new Promise((resolve) => setTimeout(resolve, 100));
 	}
+}
+
+before(async () => {
+	seed(join(dir, 'test.db'));
+	origin = `http://127.0.0.1:${await freePort()}`;
+	await startServer();
 	browser = await chromium.launch();
 	page = await browser.newPage({ viewport: { width: 1300, height: 800 } });
 	page.setDefaultTimeout(5000);
@@ -83,7 +87,7 @@ before(async () => {
 });
 after(async () => {
 	await browser?.close();
-	server?.kill();
+	server?.kill('SIGKILL');
 	rmSync(dir, { recursive: true, force: true });
 });
 
@@ -109,6 +113,9 @@ test('everything but the login page needs a session', async () => {
 	}
 	const data = await fetch(`${origin}/__data.json`);
 	assert.doesNotMatch(await data.text(), /블로그/);
+	for (const path of ['/api/sidebar', '/api/list', '/api/items/1']) {
+		assert.equal((await fetch(origin + path)).status, 401, path);
+	}
 	const headers = { 'content-type': 'application/json' };
 	const patch = await fetch(`${origin}/api/items/1`, { method: 'PATCH', headers, body: '{"read":true}' });
 	assert.equal(patch.status, 401);
@@ -128,6 +135,40 @@ test('login: wrong password is refused, the right one opens the list', async () 
 	assert.equal(cookie?.httpOnly, true);
 	assert.equal(await count('모든 글'), '62');
 	assert.equal(await count('기술'), '2');
+});
+
+test('offline: the app opens, unopened articles can be read, and changes are sent later', async () => {
+	const stored = () =>
+		page.evaluate(async () => (await (await caches.open('data-1')).keys()).filter((r) => r.url.includes('/api/items/')).length);
+	await eventually(async () => assert.equal(await stored(), 50));
+
+	server.kill('SIGSTOP'); // accepts connections but never answers, like a home server seen from outside
+	await page.goto(`${origin}/?view=later`, { timeout: 15_000 });
+	await nav().getByRole('link', { name: '모든 글' }).click({ timeout: 15_000 });
+	await list().getByRole('status').getByText('오프라인').waitFor({ timeout: 15_000 });
+	server.kill('SIGKILL');
+
+	await list().getByRole('link', { name: '둘째 글' }).click();
+	await page.getByRole('article').getByText('텍스트').waitFor();
+	await page.keyboard.press('s');
+	await page.reload();
+	await page.getByRole('article').getByRole('button', { name: '★ 나중에 읽기' }).waitFor();
+	await nav().getByRole('link', { name: '앨리스' }).click();
+	await page.getByText('기기에 저장되어 있지 않습니다').waitFor();
+
+	await startServer();
+	assert.equal(await count('기술'), '2');
+	await page.evaluate(() => dispatchEvent(new Event('online')));
+	await eventually(async () => assert.equal(await count('기술'), '1'));
+	// Restore what the next tests expect.
+	await nav().getByRole('link', { name: '나중에 읽기' }).click();
+	await list().getByRole('link', { name: '둘째 글' }).click();
+	await page.getByRole('article').getByRole('button', { name: '★ 나중에 읽기' }).click();
+	await page.getByRole('article').getByRole('button', { name: '안 읽음으로 표시' }).click();
+	await eventually(async () => assert.equal(await count('기술'), '2'));
+	await nav().getByRole('link', { name: '모든 글' }).click();
+	await list().getByRole('link', { name: '첫 글' }).waitFor();
+	assert.equal(await list().getByRole('status').count(), 0);
 });
 
 test('opening an article shows it sanitized and marks it read without removing it from the list', async () => {
@@ -216,7 +257,7 @@ test('search finds read articles, keeps the scope, and can be cleared', async ()
 
 	// Refreshing the list must not discard a query being typed.
 	await page.getByRole('searchbox').fill('노트');
-	const refreshed = page.waitForResponse(/__data\.json/);
+	const refreshed = page.waitForResponse(/\/api\/list/);
 	await list().getByRole('button', { name: '새로고침' }).click();
 	await (await refreshed).finished();
 	await page.waitForTimeout(200);
@@ -364,6 +405,7 @@ test('logging out ends the session; no script or CSP errors occurred', async () 
 	await page.getByRole('button', { name: '메뉴' }).click();
 	await page.getByRole('button', { name: '로그아웃' }).click();
 	await page.getByLabel('비밀번호').waitFor();
+	await eventually(async () => assert.equal(await page.evaluate(() => caches.has('data-1')), false));
 	await page.goto(origin);
 	assert.match(page.url(), /\/login$/);
 	assert.deepEqual(problems, []);

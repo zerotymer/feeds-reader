@@ -6,6 +6,8 @@ export default defineConfig({
 	plugins: [
 		sveltekit({
 			adapter: adapter(),
+			// The service worker serves one HTML page at every address, so its links must be absolute.
+			paths: { relative: false },
 			// Second line of defence behind sanitize.ts: feed content can never run scripts.
 			csp: {
 				directives: {

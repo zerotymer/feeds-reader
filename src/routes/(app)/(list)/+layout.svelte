@@ -1,18 +1,18 @@
 <script lang="ts">
 	import { goto, refreshAll } from '$app/navigation';
 	import { page } from '$app/state';
+	import { connection } from '#lib/api.svelte.ts';
 	import { authorName, shortDate } from '#lib/format.ts';
-	import { mark, marks } from '#lib/marks.svelte.ts';
+	import { mark, marks, resetMarks } from '#lib/marks.svelte.ts';
 	import { tick, untrack } from 'svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
 
-	// A freshly loaded list already contains earlier changes.
 	const loaded = $derived(data.items);
 	$effect.pre(() => {
 		void loaded;
-		untrack(() => marks.clear());
+		untrack(resetMarks);
 	});
 
 	const items = $derived(loaded.map((item) => ({ ...item, ...marks.get(item.id) })));
@@ -163,6 +163,7 @@
 				<button onclick={toggleCards}>{cards ? '목록으로 보기' : '카드로 보기'}</button>
 				<button onclick={() => help.showModal()} aria-label="단축키 도움말">?</button>
 			</div>
+			{#if connection.offline}<p class="muted" role="status">오프라인 · 기기에 저장된 글을 보여줍니다.</p>{/if}
 			{#if failed}<p class="error" role="alert">저장하지 못했습니다. 다시 시도하세요.</p>{/if}
 		</header>
 
